@@ -43,6 +43,7 @@ export class Elm327 {
   public isCan = true;
   public supported = new Set<number>();
   public log: string[] = [];
+  public protocolNum = "";
 
   constructor(private transport: Transport) {
     transport.onData((chunk) => {
@@ -95,6 +96,7 @@ export class Elm327 {
     const dp = await this.send("ATDPN");
     this.protocol = await this.send("ATDP");
     const num = dp.replace(/^A/i, "").trim();
+    this.protocolNum = num;
     this.isCan = /^[6-9AB]$/i.test(num);
     await this.loadSupported();
     return { elm: elm.trim(), protocol: this.protocol };
@@ -102,7 +104,7 @@ export class Elm327 {
 
   private async loadSupported() {
     this.supported.clear();
-    for (const base of [0x00, 0x20, 0x40]) {
+    for (const base of [0x00, 0x20, 0x40, 0x60, 0x80, 0xa0]) {
       const frames = await this.query("01", base);
       if (!frames) break;
       decodeSupported(base, frames).forEach((p) => this.supported.add(p));
@@ -128,11 +130,16 @@ export class Elm327 {
 
   async readLive(keys: LiveKey[]): Promise<LiveValues> {
     const out: LiveValues = {};
+    const cache = new Map<number, number[] | null>();
     for (const k of keys) {
       const def = PID_BY_KEY[k];
       if (!this.isSupported(def.pid)) continue;
-      const data = await this.query("01", def.pid);
-      if (data && data.length >= Math.min(def.bytes, 1)) out[k] = round(def.decode(data));
+      if (!cache.has(def.pid)) cache.set(def.pid, await this.query("01", def.pid));
+      const data = cache.get(def.pid);
+      if (data && data.length >= Math.min(def.bytes, 1)) {
+        const v = def.decode(data);
+        if (Number.isFinite(v)) out[k] = round(v);
+      }
     }
     return out;
   }
@@ -198,6 +205,11 @@ export class Elm327 {
     const r = await this.send("ATRV");
     const m = r.match(/(\d+(?:\.\d+)?)\s*V?/i);
     return m ? parseFloat(m[1]) : null;
+  }
+
+  /** 29-bit CAN identifiers (ISO 15765-4 protocols 7 and 9) */
+  get is29bit() {
+    return /^[79]$/i.test(this.protocolNum);
   }
 
   async close() {

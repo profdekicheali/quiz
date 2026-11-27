@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Elm327 } from "./obd/elm327";
 import { bluetoothSupported, connectBluetooth, connectSerial, serialSupported } from "./obd/transport";
 import { SCENARIOS, SimulatorTransport } from "./obd/simulator";
-import { analyze } from "./analysis/engine";
-import { runScan } from "./analysis/scanner";
-import type { Phase } from "./analysis/types";
+import type { Phase, ScanData } from "./analysis/types";
 import { SYMPTOMS } from "./kb/symptoms";
 import { Report } from "./ui/Report";
 import { LiveView } from "./ui/LiveView";
-import { getPref, loadReports, saveReport, deleteReport, setPref, type SavedReport } from "./storage";
+import { AgentChat } from "./ui/AgentChat";
+import { WorkshopView } from "./ui/WorkshopView";
+import { DialogView, type Dialog } from "./ui/Modals";
+import { createHost } from "./agent/host";
+import { diagnose } from "./session";
+import { getPref, loadReports, deleteReport, setPref, type SavedReport } from "./storage";
 
-type Tab = "scan" | "live" | "report" | "history" | "settings";
+type Tab = "scan" | "agent" | "report" | "live" | "workshop" | "settings";
 
 export default function App() {
   const [elm, setElm] = useState<Elm327 | null>(null);
@@ -21,18 +24,52 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("scan");
   const [scenario, setScenario] = useState(SCENARIOS[0].id);
   const [progress, setProgress] = useState<{ pct: number; label: string } | null>(null);
-  const [phasePrompt, setPhasePrompt] = useState<{ phase: Phase; resolve: () => void } | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
   const [symptoms, setSymptoms] = useState<string[]>([]);
   const [displacement, setDisplacement] = useState(getPref("disp", "2.0"));
+  const [fuel, setFuel] = useState<"gasoline" | "diesel">((getPref("fuel", "gasoline") as "gasoline" | "diesel") || "gasoline");
   const [label, setLabel] = useState(getPref("label", ""));
+  const [fullModules, setFullModules] = useState(false);
+  const [deep, setDeep] = useState(true);
   const [report, setReport] = useState<SavedReport | null>(null);
   const [history, setHistory] = useState<SavedReport[]>(() => loadReports());
   const [apiKey, setApiKey] = useState(getPref("apiKey"));
-  const cancel = useRef({ cancelled: false });
+  const cancel = useRef(false);
 
   useEffect(() => setPref("disp", displacement), [displacement]);
+  useEffect(() => setPref("fuel", fuel), [fuel]);
   useEffect(() => setPref("label", label), [label]);
   useEffect(() => setPref("apiKey", apiKey), [apiKey]);
+
+  // live references for the agent host (it outlives renders)
+  const live = useRef({ elm, sim, report, symptoms, vehicle: {} as ScanData["vehicle"] });
+  live.current = { elm, sim, report, symptoms, vehicle: { displacementL: parseFloat(displacement) || 2.0, fuel, label: label || undefined } };
+
+  const ask = <T,>(make: (resolve: (v: T) => void) => Dialog) => new Promise<T>((resolve) => setDialog(make(resolve)));
+  const instructFor = (phase: Phase) =>
+    phase === "high"
+      ? ask<void>((resolve) => ({ kind: "instruct", text: "والسيارة على P أو N وفرامل اليد مشدودة: ثبّت المحرك على حوالي 2500 دورة، واستمر حتى ينتهي التسجيل (حوالي 30 ثانية).", resolve }))
+      : Promise.resolve();
+
+  const host = useMemo(
+    () =>
+      createHost({
+        elm: () => live.current.elm,
+        sim: () => live.current.sim,
+        report: () => live.current.report,
+        setReport: (r) => {
+          setReport(r);
+          setHistory(loadReports());
+        },
+        vehicle: () => live.current.vehicle,
+        symptoms: () => live.current.symptoms,
+        ask: (spec) => ask<string>((resolve) => ({ kind: "ask", spec, resolve })),
+        confirm: (title, detail) => ask<boolean>((resolve) => ({ kind: "confirm", title, detail, resolve })),
+        instruct: (text) => ask<void>((resolve) => ({ kind: "instruct", text, resolve })),
+        progress: (pct, l) => setProgress(pct >= 100 ? null : { pct, label: l }),
+      }),
+    [],
+  );
 
   async function connect(kind: "ble" | "serial" | "sim") {
     setError("");
@@ -44,14 +81,19 @@ export default function App() {
       if (kind === "ble") transport = await connectBluetooth();
       else if (kind === "serial") transport = await connectSerial();
       else {
-        s = new SimulatorTransport(SCENARIOS.find((x) => x.id === scenario)!, Date.now() % 1000);
+        const sc = SCENARIOS.find((x) => x.id === scenario)!;
+        s = new SimulatorTransport(sc, Date.now() % 1000);
         transport = s;
+        setFuel(sc.fuel ?? "gasoline");
+        setDisplacement(String(sc.displacementL ?? 2.0));
+        setLabel("");
       }
       setStatus("جارٍ تهيئة القارئ والبحث عن بروتوكول السيارة…");
       const e = new Elm327(transport);
       const info = await e.init();
       setElm(e);
       setSim(s);
+      setReport(null);
       setStatus(`متصل: ${transport.name} — ${info.protocol.replace(/^AUTO,\s*/, "")}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -68,53 +110,50 @@ export default function App() {
     setStatus("غير متصل");
   }
 
-  async function scan(deep: boolean) {
+  async function runDiagnosis() {
     if (!elm) return;
     setBusy(true);
     setError("");
-    cancel.current = { cancelled: false };
+    cancel.current = false;
     try {
-      const data = await runScan(elm, {
+      const rep = await diagnose(elm, {
+        modules: fullModules ? "full" : "quick",
         deep,
-        idleSeconds: sim ? 8 : 20,
-        highSeconds: sim ? 8 : 20,
-        o2Seconds: sim ? 6 : 8,
-        vehicle: { displacementL: parseFloat(displacement) || 2.0, fuel: "gasoline", label: label || undefined },
         symptoms,
-        signal: cancel.current,
+        vehicle: live.current.vehicle,
+        sim,
+        cancelled: () => cancel.current,
         onProgress: (pct, l) => setProgress({ pct, label: l }),
-        onPhase: (phase) => {
-          if (sim) {
-            sim.phase = phase;
-            return Promise.resolve();
-          }
-          if (phase === "idle") return Promise.resolve();
-          return new Promise<void>((resolve) => setPhasePrompt({ phase, resolve }));
-        },
+        onPhase: instructFor,
       });
-      const result = analyze(data);
-      const rep: SavedReport = { id: data.date, scan: data, result };
-      saveReport(rep);
-      setHistory(loadReports());
       setReport(rep);
+      setHistory(loadReports());
       setTab("report");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
       setProgress(null);
-      setPhasePrompt(null);
     }
   }
 
   async function clearCodes() {
     if (!elm) return;
-    if (!confirm("سيتم مسح الأكواد ولقطة التجميد وإعادة ضبط أنظمة المراقبة. لا تمسح قبل إصلاح السبب. متابعة؟")) return;
+    if (!confirm("سيتم مسح أكواد كمبيوتر المحرك ولقطة التجميد. لا تمسح قبل إصلاح السبب. متابعة؟")) return;
     const ok = await elm.clearDtcs();
     alert(ok ? "تم مسح الأكواد. أعد الفحص بعد دورة قيادة." : "لم يؤكد الكمبيوتر المسح (أطفئ المحرك واترك المفتاح على ON).");
   }
 
   const toggleSymptom = (id: string) => setSymptoms((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+
+  const TABS: [Tab, string][] = [
+    ["scan", "الفحص"],
+    ["agent", "المهندس الذكي"],
+    ["report", "التقرير"],
+    ["live", "القيم الحية"],
+    ["workshop", "الورشة"],
+    ["settings", "الإعدادات"],
+  ];
 
   return (
     <div className="app">
@@ -122,23 +161,15 @@ export default function App() {
         <div className="brand">
           <img src="./icon.svg" alt="" width={34} height={34} />
           <div>
-            <h1>محلل OBD الذكي</h1>
-            <small>لا يقرأ الأكواد فقط… بل يحدد السبب الجذري</small>
+            <h1>المهندس — تشخيص ذكي</h1>
+            <small>لا يقرأ الأكواد فقط… بل يجد العطل</small>
           </div>
         </div>
         <div className={"conn " + (elm ? "on" : "off")}>{status}</div>
       </header>
 
       <nav className="tabs">
-        {(
-          [
-            ["scan", "الفحص"],
-            ["live", "البيانات الحية"],
-            ["report", "التقرير"],
-            ["history", "السجل"],
-            ["settings", "الإعدادات"],
-          ] as [Tab, string][]
-        ).map(([k, n]) => (
+        {TABS.map(([k, n]) => (
           <button key={k} className={tab === k ? "active" : ""} onClick={() => setTab(k)} disabled={k === "report" && !report}>
             {n}
           </button>
@@ -146,11 +177,19 @@ export default function App() {
       </nav>
 
       {error && <div className="alert bad">{error}</div>}
+      {progress && tab !== "scan" && (
+        <div className="progress slim">
+          <div style={{ width: progress.pct + "%" }} />
+          <span>
+            {progress.label} — {progress.pct}%
+          </span>
+        </div>
+      )}
 
       {tab === "scan" && (
         <main className="grid">
           <section className="card">
-            <h2>1. الاتصال بالقارئ</h2>
+            <h2>1. الاتصال بالسيارة</h2>
             {!elm ? (
               <>
                 <div className="row wrap">
@@ -184,29 +223,36 @@ export default function App() {
                   قطع الاتصال
                 </button>
                 <button className="danger" onClick={clearCodes} disabled={busy}>
-                  مسح الأكواد
+                  مسح أكواد المحرك
                 </button>
               </div>
             )}
           </section>
 
           <section className="card">
-            <h2>2. بيانات السيارة</h2>
+            <h2>2. السيارة</h2>
             <div className="row wrap">
               <label>
                 الاسم/الطراز
-                <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="مثال: كامري 2018" />
+                <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="مثال: Golf 7 2.0 TDI" />
               </label>
               <label>
-                سعة المحرك (لتر)
+                الوقود
+                <select value={fuel} onChange={(e) => setFuel(e.target.value as "gasoline" | "diesel")}>
+                  <option value="gasoline">بنزين (essence)</option>
+                  <option value="diesel">ديزل (gasoil)</option>
+                </select>
+              </label>
+              <label>
+                السعة (لتر)
                 <input type="number" step="0.1" min="0.8" max="8" value={displacement} onChange={(e) => setDisplacement(e.target.value)} />
               </label>
             </div>
-            <p className="muted">السعة تُستخدم لحساب الكفاءة الحجمية والتحقق من صحة قراءة حساس MAF.</p>
+            <p className="muted">الماركة والسنة تُعرف تلقائيًا من رقم الهيكل.</p>
           </section>
 
           <section className="card wide">
-            <h2>3. ماذا تلاحظ في السيارة؟ (اختياري — يرفع دقة التحليل)</h2>
+            <h2>3. ماذا يشتكي الزبون؟ (اختياري — يرفع الدقة)</h2>
             <div className="chips">
               {SYMPTOMS.map((s) => (
                 <button key={s.id} className={"chip " + (symptoms.includes(s.id) ? "sel" : "")} onClick={() => toggleSymptom(s.id)}>
@@ -217,21 +263,24 @@ export default function App() {
           </section>
 
           <section className="card wide">
-            <h2>4. ابدأ الفحص</h2>
+            <h2>4. التشخيص</h2>
             <div className="row wrap">
-              <button className="primary big" disabled={!elm || busy} onClick={() => scan(false)}>
-                فحص سريع (≈30 ث)
+              <button className="primary big" disabled={!elm || busy} onClick={runDiagnosis}>
+                تشخيص شامل: كل العقول + المحرك
               </button>
-              <button className="primary big alt" disabled={!elm || busy} onClick={() => scan(true)}>
-                فحص عميق + اختبار 2500 دورة
+              <button className="primary big alt" disabled={!elm || busy} onClick={() => setTab("agent")}>
+                اسأل المهندس الذكي
               </button>
-              {busy && progress && (
-                <button onClick={() => (cancel.current.cancelled = true)}>إيقاف</button>
-              )}
+              {busy && progress && <button onClick={() => (cancel.current = true)}>إيقاف</button>}
             </div>
-            <p className="muted">
-              الفحص العميق يميّز بين الأسباب المتشابهة (مثل تسريب الهواء مقابل حساس MAF) ويختبر المحفز وحساسات الأكسجين. يتطلب أن يكون المحرك دافئًا والسيارة متوقفة على وضع P.
-            </p>
+            <div className="row wrap opts">
+              <label className="check">
+                <input type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} /> اختبار 2500 دورة (يميّز بين الأسباب المتشابهة)
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={fullModules} onChange={(e) => setFullModules(e.target.checked)} /> بحث كامل عن كل العناوين (أبطأ، يجد عقولًا غير معروفة)
+              </label>
+            </div>
             {progress && (
               <div className="progress">
                 <div style={{ width: progress.pct + "%" }} />
@@ -244,97 +293,47 @@ export default function App() {
         </main>
       )}
 
+      {tab === "agent" && <AgentChat apiKey={apiKey} host={host} connected={!!elm} />}
+      {tab === "report" && report && <Report key={report.id} report={report} />}
       {tab === "live" && <LiveView elm={elm} sim={sim} />}
-
-      {tab === "report" && report && (
-        <Report
+      {tab === "workshop" && (
+        <WorkshopView
+          elm={elm}
           report={report}
-          apiKey={apiKey}
-          onAi={(text) => {
-            const r = { ...report, ai: text };
-            setReport(r);
-            saveReport(r);
+          history={history}
+          onOpen={(h) => {
+            setReport(h);
+            setTab("report");
+          }}
+          onDelete={(id) => {
+            deleteReport(id);
             setHistory(loadReports());
           }}
         />
-      )}
-
-      {tab === "history" && (
-        <main className="card">
-          <h2>سجل الفحوصات</h2>
-          {history.length === 0 && <p className="muted">لا توجد فحوصات محفوظة بعد.</p>}
-          <ul className="history">
-            {history.map((h, i) => {
-              const prev = history.slice(i + 1).find((x) => x.scan.vehicle.vin && x.scan.vehicle.vin === h.scan.vehicle.vin);
-              const delta = prev ? h.result.healthScore - prev.result.healthScore : null;
-              return (
-                <li key={h.id}>
-                  <button
-                    className="link"
-                    onClick={() => {
-                      setReport(h);
-                      setTab("report");
-                    }}
-                  >
-                    <b>{h.scan.vehicle.label || h.scan.vehicle.vin || "سيارة"}</b> — {new Date(h.scan.date).toLocaleString("ar")}
-                  </button>
-                  <span className={"score s" + Math.floor(h.result.healthScore / 25)}>{h.result.healthScore}</span>
-                  {delta !== null && delta !== 0 && <span className={delta > 0 ? "up" : "down"}>{delta > 0 ? `▲${delta}` : `▼${-delta}`}</span>}
-                  <span className="muted">{h.result.dtcs.map((d) => d.code).join(" ") || "بدون أكواد"}</span>
-                  <button
-                    className="icon"
-                    title="حذف"
-                    onClick={() => {
-                      deleteReport(h.id);
-                      setHistory(loadReports());
-                    }}
-                  >
-                    ✕
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </main>
       )}
 
       {tab === "settings" && (
         <main className="card">
           <h2>الإعدادات</h2>
           <label>
-            مفتاح Claude API (اختياري — لرأي خبير إضافي بالذكاء الاصطناعي)
+            مفتاح Claude API (لتشغيل المهندس الذكي)
             <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value.trim())} placeholder="sk-ant-..." dir="ltr" />
           </label>
           <p className="muted">
-            يُحفظ المفتاح في هذا المتصفح فقط، ويُرسَل مباشرة إلى Anthropic مع بيانات الفحص (ومنها رقم الهيكل VIN) عند الضغط على زر التحليل بالذكاء الاصطناعي. محرك التحليل الأساسي يعمل بالكامل دون إنترنت.
+            يُحفظ المفتاح في هذا الجهاز فقط. عند استعمال المهندس الذكي تُرسَل بيانات الفحص (ومنها رقم الهيكل) إلى Anthropic. التحليل المحلي والمسح الشامل والكيلومتراج يعمل كله دون إنترنت.
           </p>
           {elm && (
             <>
-              <h3>سجل أوامر القارئ</h3>
-              <pre className="log" dir="ltr">{elm.log.slice(-60).join("\n")}</pre>
+              <h3>سجل أوامر الجهاز</h3>
+              <pre className="log" dir="ltr">
+                {elm.log.slice(-80).join("\n")}
+              </pre>
             </>
           )}
         </main>
       )}
 
-      {phasePrompt && (
-        <div className="modal">
-          <div className="card">
-            <h2>اختبار 2500 دورة</h2>
-            <p>والسيارة على وضع P (أو N) وفرامل اليد مشدودة: اضغط دواسة البنزين برفق وثبّت عداد الدورات عند حوالي 2500 دورة.</p>
-            <p>اضغط «جاهز» عند الثبات، واستمر بالتثبيت حوالي 30 ثانية حتى ينتهي التسجيل.</p>
-            <button
-              className="primary big"
-              onClick={() => {
-                phasePrompt.resolve();
-                setPhasePrompt(null);
-              }}
-            >
-              جاهز
-            </button>
-          </div>
-        </div>
-      )}
+      {dialog && <DialogView d={dialog} close={() => setDialog(null)} />}
     </div>
   );
 }

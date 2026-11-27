@@ -8,6 +8,7 @@ export interface PidDef {
   decode: (b: number[]) => number;
   min?: number;
   max?: number;
+  diesel?: boolean;
 }
 
 export type LiveKey =
@@ -33,7 +34,18 @@ export type LiveKey =
   | "baro"
   | "moduleVoltage"
   | "ambient"
-  | "oilTemp";
+  | "oilTemp"
+  | "odometer"
+  | "railPressure"
+  | "railCmd"
+  | "railAct"
+  | "boostCmd"
+  | "boostAct"
+  | "egrCmd"
+  | "egrError"
+  | "dpfDelta"
+  | "distMil"
+  | "distSinceClear";
 
 const pct = (b: number[]) => (b[0] * 100) / 255;
 const trim = (b: number[]) => ((b[0] - 128) * 100) / 128;
@@ -64,7 +76,24 @@ export const PIDS: PidDef[] = [
   { pid: 0x42, key: "moduleVoltage", name: "جهد وحدة التحكم", unit: "V", bytes: 2, decode: (b) => (b[0] * 256 + b[1]) / 1000, min: 8, max: 16 },
   { pid: 0x46, key: "ambient", name: "حرارة الجو", unit: "°C", bytes: 1, decode: temp },
   { pid: 0x5c, key: "oilTemp", name: "حرارة الزيت", unit: "°C", bytes: 1, decode: temp, min: -40, max: 150 },
+  // ---- diesel / newer standard PIDs ----
+  { pid: 0x23, key: "railPressure", name: "ضغط الريل (Rail)", unit: "bar", bytes: 2, decode: (b) => ((b[0] * 256 + b[1]) * 10) / 100, min: 0, max: 2000, diesel: true },
+  { pid: 0x6d, key: "railCmd", name: "ضغط الريل المطلوب", unit: "bar", bytes: 11, decode: (b) => ((b[1] * 256 + b[2]) * 10) / 100, min: 0, max: 2000, diesel: true },
+  { pid: 0x6d, key: "railAct", name: "ضغط الريل الفعلي", unit: "bar", bytes: 11, decode: (b) => ((b[3] * 256 + b[4]) * 10) / 100, min: 0, max: 2000, diesel: true },
+  { pid: 0x70, key: "boostCmd", name: "ضغط التيربو المطلوب", unit: "kPa", bytes: 10, decode: (b) => (b[1] * 256 + b[2]) * 0.03125, min: 80, max: 280, diesel: true },
+  { pid: 0x70, key: "boostAct", name: "ضغط التيربو الفعلي", unit: "kPa", bytes: 10, decode: (b) => (b[3] * 256 + b[4]) * 0.03125, min: 80, max: 280, diesel: true },
+  { pid: 0x2c, key: "egrCmd", name: "فتحة EGR المطلوبة", unit: "%", bytes: 1, decode: pct, min: 0, max: 100, diesel: true },
+  { pid: 0x2d, key: "egrError", name: "خطأ EGR (فعلي-مطلوب)", unit: "%", bytes: 1, decode: trim, min: -100, max: 100, diesel: true },
+  { pid: 0x7a, key: "dpfDelta", name: "فرق ضغط فلتر DPF", unit: "kPa", bytes: 7, decode: (b) => signed16(b[1], b[2]) * 0.01, min: 0, max: 30, diesel: true },
+  { pid: 0x21, key: "distMil", name: "المسافة مع لمبة المحرك مضاءة", unit: "km", bytes: 2, decode: (b) => b[0] * 256 + b[1] },
+  { pid: 0x31, key: "distSinceClear", name: "المسافة منذ مسح الأكواد", unit: "km", bytes: 2, decode: (b) => b[0] * 256 + b[1] },
+  { pid: 0xa6, key: "odometer", name: "عداد المسافة (OBD)", unit: "km", bytes: 4, decode: (b) => (((b[0] << 24) >>> 0) + (b[1] << 16) + (b[2] << 8) + b[3]) / 10 },
 ];
+
+function signed16(a: number, b: number) {
+  const v = a * 256 + b;
+  return v > 0x7fff ? v - 0x10000 : v;
+}
 
 export const PID_BY_KEY: Record<LiveKey, PidDef> = Object.fromEntries(PIDS.map((p) => [p.key, p])) as Record<LiveKey, PidDef>;
 

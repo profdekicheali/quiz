@@ -130,3 +130,51 @@ hr { border: none; border-top: 1px solid var(--line); margin: 14px 0; }
   body { background: #fff; color: #000; }
   .card, .verdict { break-inside: avoid; }
 }
+
+/* ---- v2: agent, modules, mileage, workshop ---- */
+textarea { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); width: 100%; }
+.mono { font-family: ui-monospace, monospace; }
+.check { display: flex; gap: 6px; align-items: center; flex: 0 1 auto; min-width: 0; font-size: .88rem; }
+.check input { width: auto; margin: 0; }
+.opts { margin-top: 10px; gap: 16px; }
+.progress.slim { height: 22px; margin: 0 0 12px; }
+.progress.slim span { line-height: 22px; font-size: .78rem; }
+.table-wrap { overflow-x: auto; }
+table.modules { width: 100%; border-collapse: collapse; font-size: .86rem; min-width: 620px; }
+table.modules th { text-align: start; color: var(--muted); font-weight: 500; padding: 6px; border-bottom: 1px solid var(--line); }
+table.modules td { padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+table.modules tr.has-dtc td:first-child { border-inline-start: 3px solid var(--bad); }
+.ok-t { color: var(--ok); } .bad-t { color: var(--bad); font-weight: 700; }
+.tag.bad-bg { background: var(--bad); color: #fff; } .tag.ok-bg { background: var(--ok); color: #fff; }
+.mileage { border-width: 2px; }
+.mileage.bad { border-color: var(--bad); } .mileage.warn { border-color: var(--warn); } .mileage.ok { border-color: var(--ok); }
+.km-row { display: flex; gap: 24px; flex-wrap: wrap; margin: 6px 0 10px; }
+.km-row div { display: flex; flex-direction: column; }
+.km-row b { font-size: 1.4rem; }
+.km-row small { color: var(--muted); }
+ul.plain { padding-inline-start: 18px; margin: 6px 0; font-size: .9rem; }
+.agent-diag { border: 2px solid var(--accent); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.stats div { background: var(--bg); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; align-items: center; }
+.stats b { font-size: 1.5rem; }
+.stats small { color: var(--muted); }
+.hit { padding: 6px 0; border-top: 1px solid var(--line); }
+.chat { display: flex; flex-direction: column; min-height: calc(100vh - 190px); }
+.chat .intro { margin-bottom: 12px; }
+.msgs { flex: 1; display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
+.msg { max-width: 92%; padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; line-height: 1.7; font-size: .95rem; }
+.msg.me { align-self: flex-start; background: var(--accent); color: #fff; border-end-start-radius: 4px; }
+.msg.ai { align-self: flex-end; background: var(--card); border: 1px solid var(--line); border-end-end-radius: 4px; }
+.msg.tool { align-self: center; background: none; color: var(--muted); font-size: .8rem; padding: 2px 10px; border: 1px dashed var(--line); }
+.msg.tool.error { color: var(--bad); }
+.msg.error { align-self: center; color: var(--bad); }
+.msg.thinking { color: var(--muted); font-style: italic; }
+.spin { margin-inline-end: 6px; }
+.composer { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 10px 0; background: var(--bg); }
+.composer input { margin: 0; }
+.modal .card.ask { max-width: 520px; width: 100%; }
+.ai-badge { display: inline-block; font-size: .75rem; background: var(--accent); color: #fff; border-radius: 999px; padding: 2px 10px; margin-bottom: 6px; }
+.howto { background: var(--bg); border-radius: 10px; padding: 10px; margin: 8px 0; font-size: .92rem; }
+.modal form { margin: 10px 0; }
+.modal form input, .modal form textarea { margin: 0; }
+.report > *, .grid > * { min-width: 0; }

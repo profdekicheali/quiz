@@ -1,33 +1,15 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { SavedReport } from "../storage";
 import { SEVERITY_NAMES } from "../kb/dtcs";
+import { ModulesSection, MileageSection, FactorySection, AgentDiagnosisSection, ConfirmRepair } from "./ReportExtra";
 
 const KIND = { stored: "مؤكد", pending: "معلّق", permanent: "دائم" } as const;
 const VERDICT = { safe: "آمنة للقيادة", caution: "قيادة بحذر", stop: "توقف فورًا" } as const;
-const SRC = { dtc: "كود", live: "بيانات حية", freeze: "لقطة تجميد", symptom: "عَرَض", pattern: "ترابط" } as const;
+const SRC = { dtc: "كود", live: "بيانات حية", freeze: "لقطة تجميد", symptom: "عَرَض", pattern: "ترابط", workshop: "سجل الورشة" } as const;
 
-export function Report({ report, apiKey, onAi }: { report: SavedReport; apiKey: string; onAi: (t: string) => void }) {
+export function Report({ report }: { report: SavedReport }) {
   const { scan, result: r } = report;
   const [open, setOpen] = useState<string | null>(r.causes[0]?.id ?? null);
-  const [ai, setAi] = useState(report.ai ?? "");
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiErr, setAiErr] = useState("");
-  const abort = useRef<AbortController | null>(null);
-
-  async function runAi() {
-    setAiBusy(true);
-    setAiErr("");
-    abort.current = new AbortController();
-    const { askClaude, describeAiError } = await import("../analysis/ai");
-    try {
-      const text = await askClaude(apiKey, scan, r, setAi, abort.current.signal);
-      onAi(text);
-    } catch (e) {
-      setAiErr(describeAiError(e));
-    } finally {
-      setAiBusy(false);
-    }
-  }
 
   function exportJson() {
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
@@ -76,6 +58,10 @@ export function Report({ report, apiKey, onAi }: { report: SavedReport; apiKey: 
           ))}
         </div>
       </section>
+
+      {report.agentDiagnosis && <AgentDiagnosisSection d={report.agentDiagnosis} />}
+      {report.mileage && <MileageSection m={report.mileage} />}
+      {report.factory && <FactorySection f={report.factory} />}
 
       {r.causes.length > 0 && (
         <section className="card wide">
@@ -141,7 +127,7 @@ export function Report({ report, apiKey, onAi }: { report: SavedReport; apiKey: 
       )}
 
       <section className="card wide">
-        <h2>أكواد الأعطال ({r.dtcs.length})</h2>
+        <h2>كل أكواد الأعطال ({r.dtcs.length})</h2>
         {r.dtcs.length === 0 && <p className="muted">لا توجد أكواد.</p>}
         <table className="dtcs">
           <tbody>
@@ -151,7 +137,7 @@ export function Report({ report, apiKey, onAi }: { report: SavedReport; apiKey: 
                   {d.code}
                 </td>
                 <td>
-                  {d.desc}
+                  {d.ecu && <span className="tag">{d.ecu}</span>} {d.desc}
                   {d.drive && <div className="drive">⚠ {d.drive}</div>}
                 </td>
                 <td>
@@ -165,6 +151,8 @@ export function Report({ report, apiKey, onAi }: { report: SavedReport; apiKey: 
           </tbody>
         </table>
       </section>
+
+      {report.full && <ModulesSection full={report.full} />}
 
       <section className="card wide">
         <h2>ملاحظات البيانات الحية والإنذارات المبكرة</h2>
@@ -180,20 +168,7 @@ export function Report({ report, apiKey, onAi }: { report: SavedReport; apiKey: 
         </ul>
       </section>
 
-      <section className="card wide noprint-if-empty">
-        <h2>رأي خبير بالذكاء الاصطناعي</h2>
-        {!apiKey && !ai && <p className="muted">أضف مفتاح Claude API من الإعدادات لتفعيل هذه الميزة.</p>}
-        {apiKey && (
-          <div className="row noprint">
-            <button className="primary" onClick={runAi} disabled={aiBusy}>
-              {aiBusy ? "جارٍ التحليل…" : ai ? "إعادة التحليل" : "حلّل بالذكاء الاصطناعي"}
-            </button>
-            {aiBusy && <button onClick={() => abort.current?.abort()}>إلغاء</button>}
-          </div>
-        )}
-        {aiErr && <div className="alert bad">{aiErr}</div>}
-        {ai && <div className="ai">{ai}</div>}
-      </section>
+      <ConfirmRepair report={report} />
     </main>
   );
 }

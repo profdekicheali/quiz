@@ -1,3 +1,4 @@
+import { DIESEL_CAUSES } from "./diesel";
 /**
  * Root causes the engine can conclude. Each has a prior (how common it is in the field),
  * a repair cost band, and an ordered test plan (cheapest / most informative test first).
@@ -165,5 +166,6 @@ export const CAUSES: Record<string, Cause> = Object.fromEntries(
       tests: ["قِس مقاومة السولينويد من الفيش.", "افحص الأسلاك عند فيش القير."] }),
     c({ id: "vss", name: "حساس سرعة السيارة VSS", system: "sensors", prior: 0.02, cost: [30, 150], difficulty: "سهل", diy: true,
       parts: ["حساس VSS"], tests: ["قارن سرعة OBD بعداد السرعة وبـ GPS.", "افحص الفيش."] }),
+    ...DIESEL_CAUSES,
   ].map((x) => [x.id, x]),
 );

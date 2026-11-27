@@ -23,13 +23,22 @@ export interface ScanData {
   battery: { volts: number | null; engineRunning: boolean } | null;
   samples: Sample[];
   symptoms: string[];
+  /** codes read from the other modules during a full scan (ABS, airbag, cluster…) */
+  moduleDtcs?: { ecu: string; code: string; confirmed: boolean }[];
+}
+
+/** case-based evidence from repairs confirmed in the workshop */
+export interface WorkshopStat {
+  causeId: string;
+  matches: number;
+  total: number;
 }
 
 export interface Evidence {
   text: string;
   /** likelihood ratio applied to the cause */
   lr: number;
-  source: "dtc" | "live" | "freeze" | "symptom" | "pattern";
+  source: "dtc" | "live" | "freeze" | "symptom" | "pattern" | "workshop";
 }
 
 export interface RankedCause {
@@ -60,6 +69,7 @@ export interface Chain {
 
 export interface DtcView {
   code: string;
+  ecu?: string;
   kind: "stored" | "pending" | "permanent";
   desc: string;
   severity: Severity;

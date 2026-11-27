@@ -1,3 +1,4 @@
+import { DIESEL_DTCS } from "./diesel";
 /**
  * DTC knowledge base: Arabic description, severity, and the likelihood ratio each code
  * contributes to each root cause (how many times more likely the code is if that cause is present).
@@ -170,8 +171,11 @@ const GENERIC: { re: RegExp; desc: string; severity: Severity; causes: Record<st
   { re: /^U/, desc: "شبكة الاتصال بين الوحدات", severity: "medium", causes: { can_wiring: 3, battery_weak: 2 } },
 ];
 
-export function lookupDtc(code: string): DtcInfo {
-  const hit = MAP.get(code);
+const DIESEL_MAP = new Map(DIESEL_DTCS.map((d) => [d.code, d]));
+
+export function lookupDtc(code: string, fuel: "gasoline" | "diesel" = "gasoline"): DtcInfo {
+  const base = code.slice(0, 5);
+  const hit = (fuel === "diesel" ? DIESEL_MAP.get(base) : undefined) ?? MAP.get(base);
   if (hit) return hit;
   const g = GENERIC.find((x) => x.re.test(code));
   return {

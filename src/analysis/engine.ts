@@ -13,7 +13,8 @@ import { CAUSES, SYSTEM_NAMES, type System } from "../kb/causes";
 import { lookupDtc, type Severity } from "../kb/dtcs";
 import { SYMPTOMS } from "../kb/symptoms";
 import type { LiveKey } from "../obd/pids";
-import type { AnalysisResult, Chain, DtcView, Evidence, Finding, RankedCause, Sample, ScanData } from "./types";
+import type { AnalysisResult, Chain, DtcView, Evidence, Finding, RankedCause, Sample, ScanData, WorkshopStat } from "./types";
+import { dieselEvidence } from "./diesel";
 
 // ---------- statistics helpers ----------
 const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
@@ -132,7 +133,8 @@ export function extractFeatures(d: ScanData): Features {
 const SEV_RANK: Record<Severity, number> = { critical: 3, high: 2, medium: 1, low: 0 };
 const SEV_PENALTY: Record<Severity, number> = { critical: 45, high: 25, medium: 14, low: 6 };
 
-export function analyze(d: ScanData): AnalysisResult {
+export function analyze(d: ScanData, workshop: WorkshopStat[] = []): AnalysisResult {
+  const fuel = d.vehicle.fuel;
   const f = extractFeatures(d);
   const ev: Record<string, Evidence[]> = {};
   const add = (cause: string, lr: number, text: string, source: Evidence["source"]) => {
@@ -156,7 +158,7 @@ export function analyze(d: ScanData): AnalysisResult {
     for (const code of d.dtcs[key]) {
       if (seen.has(code)) continue;
       seen.add(code);
-      const info = lookupDtc(code);
+      const info = lookupDtc(code, fuel);
       dtcs.push({ code, kind, desc: info.desc, severity: info.severity, drive: info.drive });
       const weight = kind === "pending" ? 0.7 : 1; // pending = seen once, less certain
       for (const [cause, lr] of Object.entries(info.causes)) {
@@ -166,7 +168,18 @@ export function analyze(d: ScanData): AnalysisResult {
       penalize(topCause ? CAUSES[topCause].system : guessSystem(code), SEV_PENALTY[info.severity] * weight);
     }
   }
-  const codes = [...seen];
+  for (const m of d.moduleDtcs ?? []) {
+    const key = m.ecu + ":" + m.code;
+    if (seen.has(m.code) || seen.has(key)) continue;
+    seen.add(key);
+    const info = lookupDtc(m.code, fuel);
+    const weight = m.confirmed ? 1 : 0.7;
+    dtcs.push({ code: m.code, ecu: m.ecu, kind: m.confirmed ? "stored" : "pending", desc: info.desc, severity: info.severity, drive: info.drive });
+    for (const [cause, lr] of Object.entries(info.causes)) add(cause, Math.pow(lr, weight), `${m.ecu}: الكود ${m.code} — ${info.desc}`, "dtc");
+    const topCause = Object.entries(info.causes).sort((a, b) => b[1] - a[1])[0]?.[0];
+    penalize(topCause ? CAUSES[topCause].system : guessSystem(m.code), SEV_PENALTY[info.severity] * weight);
+  }
+  const codes = [...seen].map((c) => (c.includes(":") ? c.split(":")[1] : c));
   const has = (re: RegExp) => codes.filter((c) => re.test(c));
 
   // ---- 2. Code-pattern reasoning & causal chains ----
@@ -295,7 +308,7 @@ export function analyze(d: ScanData): AnalysisResult {
       }
     }
     // airflow plausibility
-    if (f.veHigh !== null || f.veIdle !== null) {
+    if (fuel !== "diesel" && (f.veHigh !== null || f.veIdle !== null)) {
       const v = f.veHigh ?? f.veIdle!;
       const lowAir = v < (f.veHigh !== null ? 0.6 : 0.45);
       findings.push({ status: lowAir ? "warn" : "ok", title: "تطابق MAF مع ضغط المشعب (الكفاءة الحجمية المحسوبة)", detail: `${Math.round(v * 100)}% ${lowAir ? "← حساس MAF يقيس هواءً أقل مما يدخل فعليًا" : "ضمن المتوقع"}` });
@@ -305,7 +318,7 @@ export function analyze(d: ScanData): AnalysisResult {
       } else if (f.veHigh !== null) {
         add("maf_dirty", 0.6, "قراءة MAF متسقة مع ضغط المشعب.", "live");
       }
-    } else if (f.mafPerLitreIdle !== null) {
+    } else if (fuel !== "diesel" && f.mafPerLitreIdle !== null) {
       const low = f.mafPerLitreIdle < 0.9;
       findings.push({ status: low ? "warn" : "ok", title: "تدفق الهواء في الخمول (MAF)", detail: `${r1(f.mafIdle)} g/s لمحرك ${dispL} لتر ${low ? "← منخفض عن المتوقع" : ""}` });
       if (low) add("maf_dirty", 1.8, `قراءة MAF في الخمول منخفضة (${r1(f.mafIdle)} g/s).`, "live");
@@ -400,6 +413,16 @@ export function analyze(d: ScanData): AnalysisResult {
       add("battery_weak", 4, `جهد البطارية ${r1(v)}V.`, "live");
       penalize("electrical", 20);
     } else if (v >= 12.5) add("battery_weak", 0.5, "جهد البطارية جيد.", "live");
+  }
+
+  // ---- 3b. Diesel requested vs actual ----
+  if (fuel === "diesel" && f.running) dieselEvidence(d.samples, codes, add, findings);
+
+  // ---- 3c. Workshop history: repairs confirmed on similar cases ----
+  for (const w of workshop) {
+    if (w.total < 2 || w.matches === 0) continue;
+    const share = w.matches / w.total;
+    add(w.causeId, Math.min(5, 1 + share * 4), `في ورشتك: ${w.matches} من ${w.total} حالات مشابهة كان السبب الفعلي هذا.`, "workshop");
   }
 
   // ---- 4. Freeze frame ----

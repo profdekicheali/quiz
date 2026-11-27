@@ -16,7 +16,69 @@ export interface Scenario {
   permanent: string[];
   freeze?: { dtc: string; values: Partial<Record<LiveKey, number>> };
   batteryOff: number;
+  fuel?: "gasoline" | "diesel";
+  displacementL?: number;
+  /** modules reachable over UDS; defaults to engine + gearbox */
+  ecus?: SimEcu[];
   live: (phase: Phase, t: number, rnd: () => number) => Partial<Record<LiveKey, number>>;
+}
+
+export interface SimEcu {
+  short: string;
+  req: number;
+  res: number;
+  vin?: string;
+  partNumber?: string;
+  swVersion?: string;
+  systemName?: string;
+  /** raw DIDs (e.g. odometer locations) */
+  dids?: Record<number, number[]>;
+  dtcs?: { code: string; ftb?: number; status?: number }[];
+  /** actuator tests supported by this ECU (IO control DIDs) */
+  actuators?: number[];
+}
+
+const u24 = (n: number) => [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+
+/** diesel engine model: desired vs actual for rail, boost, EGR, DPF */
+function diesel(
+  phase: Phase,
+  t: number,
+  rnd: () => number,
+  o: { railDefIdle?: number; railDefHigh?: number; boostDef?: number; egrOff?: boolean; egrStuck?: boolean; dpfIdle?: number; dpfHigh?: number; dpfFlat?: boolean; coolant?: number; volts?: number } = {},
+): Partial<Record<LiveKey, number>> {
+  const high = phase === "high" || phase === "o2";
+  const rpm = (high ? 2500 : 820) + noise(rnd, 10);
+  const railCmd = high ? 820 : 290;
+  const railAct = railCmd * (1 - (high ? o.railDefHigh ?? 0 : o.railDefIdle ?? 0)) + noise(rnd, 6);
+  const boostCmd = high ? 175 : 102;
+  const boostAct = high ? boostCmd * (1 - (o.boostDef ?? 0)) + noise(rnd, 2) : 101 + noise(rnd, 1);
+  const egrCmd = o.egrOff ? 0 : high ? 12 : 38;
+  const egrError = o.egrStuck ? (high ? 30 : -35) : noise(rnd, 3);
+  const dpf = o.dpfFlat ? 0 : (high ? o.dpfHigh ?? 3.2 : o.dpfIdle ?? 0.6) + noise(rnd, 0.1);
+  return {
+    rpm,
+    speed: 0,
+    load: high ? 32 : 18,
+    throttle: high ? 22 : 0,
+    coolant: o.coolant ?? 88,
+    iat: 32,
+    map: boostAct,
+    maf: high ? 48 + noise(rnd, 1) : 14 + noise(rnd, 0.5),
+    railPressure: railAct,
+    railCmd,
+    railAct,
+    boostCmd,
+    boostAct,
+    egrCmd,
+    egrError,
+    dpfDelta: dpf,
+    moduleVoltage: (o.volts ?? 14.2) + noise(rnd, 0.05),
+    runtime: 1500 + t / 1000,
+    fuelLevel: 40,
+    baro: 100,
+    ambient: 27,
+  };
 }
 
 const noise = (rnd: () => number, amp: number) => (rnd() - 0.5) * 2 * amp;
@@ -142,6 +204,94 @@ export const SCENARIOS: Scenario[] = [
     batteryOff: 12.65,
     live: (p, t, r) => base(p, t, r, {}),
   },
+  {
+    id: "golf_odo",
+    name: "فولكسفاغن غولف 7 2.0 TDI - عداد مُرجَع",
+    description: "لوحة العدادات تقول 98,450 كم، لكن المحرك والقير والـ ABS سجلت حوالي 246,900 كم.",
+    vin: "WVWZZZAUZHW123456",
+    fuel: "diesel",
+    stored: [],
+    pending: [],
+    permanent: [],
+    batteryOff: 12.6,
+    ecus: [
+      { short: "ECM", req: 0x7e0, res: 0x7e8, partNumber: "04L906021DT", swVersion: "5427", systemName: "R4 2.0L TDI", dids: { 0x295a: u24(246910) } },
+      { short: "TCM", req: 0x7e1, res: 0x7e9, partNumber: "0D9300012L", swVersion: "4108", systemName: "DSG DQ250", dids: { 0x295a: u24(246880) } },
+      { short: "GW", req: 0x710, res: 0x77a, partNumber: "5Q0907530M", swVersion: "1410", systemName: "GW MQB" },
+      { short: "ABS", req: 0x713, res: 0x77d, partNumber: "5Q0907379Q", swVersion: "0640", systemName: "ESP MK100", dids: { 0x295a: u24(246700) } },
+      { short: "IC", req: 0x714, res: 0x77e, partNumber: "5G1920741C", swVersion: "0611", systemName: "KOMBI", dids: { 0x2203: u24(98450) } },
+      { short: "SRS", req: 0x715, res: 0x77f, partNumber: "5Q0959655J", swVersion: "0752", systemName: "AIRBAG VW20" },
+    ],
+    live: (p, t, r) => diesel(p, t, r, {}),
+  },
+  {
+    id: "clio_abs_swap",
+    name: "رونو كليو 4 1.5 dCi - عقل ABS من سيارة أخرى",
+    description: "رقم الهيكل داخل عقل ABS لا يطابق السيارة، مع كود حساس سرعة عجلة. العداد مخزن في عنوان غير معروف (للتجربة مع معالج اكتشاف الكيلومتراج).",
+    vin: "VF15RBJ0D52345678",
+    fuel: "diesel",
+    displacementL: 1.5,
+    stored: [],
+    pending: [],
+    permanent: [],
+    batteryOff: 12.55,
+    ecus: [
+      { short: "ECM", req: 0x7e0, res: 0x7e8, partNumber: "237104142R", swVersion: "1F3C", systemName: "SID310 K9K" },
+      { short: "ABS", req: 0x740, res: 0x760, vin: "VF15RBJ0D49911223", partNumber: "476605335R", swVersion: "0820", systemName: "ABS 9", dtcs: [{ code: "C0040", ftb: 0x31, status: 0x09 }] },
+      { short: "IC", req: 0x743, res: 0x763, partNumber: "248105162R", swVersion: "0301", systemName: "TDB", dids: { 0x2202: u24(134215) } },
+      { short: "UCH", req: 0x745, res: 0x765, partNumber: "284B13505R", swVersion: "0712", systemName: "UCH", dids: { 0x0207: u24(134220) } },
+      { short: "SRS", req: 0x752, res: 0x772, partNumber: "985105570R", swVersion: "0410", systemName: "AIRBAG" },
+    ],
+    live: (p, t, r) => diesel(p, t, r, {}),
+  },
+  {
+    id: "hdi_rail",
+    name: "بيجو 308 1.6 HDi - ضغط الريل منخفض",
+    description: "P0087: الضغط الفعلي أقل من المطلوب بـ 22% عند 2500 دورة وطبيعي تقريبًا في الخمول.",
+    vin: "VF3LBBHZ6ES123456",
+    fuel: "diesel",
+    displacementL: 1.6,
+    stored: ["P0087"],
+    pending: [],
+    permanent: [],
+    freeze: { dtc: "P0087", values: { rpm: 2900, load: 72, coolant: 87, speed: 88 } },
+    batteryOff: 12.6,
+    ecus: [
+      { short: "ECM", req: 0x7e0, res: 0x7e8, partNumber: "9677736680", swVersion: "0521", systemName: "SID807 DV6", dtcs: [{ code: "P0087", ftb: 0x00, status: 0x0b }], actuators: [0x0301] },
+      { short: "BSI", req: 0x752, res: 0x652, partNumber: "9675648780", swVersion: "0311", systemName: "BSI" },
+    ],
+    live: (p, t, r) => diesel(p, t, r, { railDefIdle: 0.03, railDefHigh: 0.22 }),
+  },
+  {
+    id: "crdi_boost",
+    name: "كيا سبورتاج 2.0 CRDi - ضعف ضغط التيربو",
+    description: "P0299: الضغط الفعلي أقل من المطلوب بـ 25% تحت الحمل، والريل وEGR طبيعيان.",
+    vin: "KNAPH81BDJ7123456",
+    fuel: "diesel",
+    stored: ["P0299"],
+    pending: [],
+    permanent: [],
+    freeze: { dtc: "P0299", values: { rpm: 2600, load: 85, coolant: 90, speed: 95 } },
+    batteryOff: 12.6,
+    ecus: [
+      { short: "ECM", req: 0x7e0, res: 0x7e8, partNumber: "391012F370", swVersion: "D4HA", systemName: "EDC17 R-Engine", dtcs: [{ code: "P0299", ftb: 0x00, status: 0x0b }] },
+      { short: "ABS", req: 0x7d1, res: 0x7d9, partNumber: "58920D7210", swVersion: "0110", systemName: "ESC" },
+    ],
+    live: (p, t, r) => diesel(p, t, r, { boostDef: 0.25 }),
+  },
+  {
+    id: "leon_delete",
+    name: "سيات ليون 2.0 TDI - EGR و DPF ملغيان ببرمجة",
+    description: "لا أكواد، لكن EGR مطلوب 0% دائمًا وفرق ضغط DPF صفر ثابت: علامات تعديل برمجي.",
+    vin: "VSSZZZ5FZJR123456",
+    fuel: "diesel",
+    stored: [],
+    pending: [],
+    permanent: [],
+    batteryOff: 12.6,
+    ecus: [{ short: "ECM", req: 0x7e0, res: 0x7e8, partNumber: "04L906021DT", swVersion: "9971", systemName: "R4 2.0L TDI" }],
+    live: (p, t, r) => diesel(p, t, r, { egrOff: true, dpfFlat: true }),
+  },
 ];
 
 function mulberry32(seed: number) {
@@ -202,13 +352,86 @@ function encodePid(key: LiveKey, v: number): string {
       return hex(v * 200) + "FF";
     case "fuelPressure":
       return hex(v / 3);
+    case "railPressure":
+      return u16hex(v * 10);
+    case "egrCmd":
+      return hex((v * 255) / 100);
+    case "egrError":
+      return hex((v * 128) / 100 + 128);
+    case "odometer": {
+      const n = Math.round(v * 10);
+      return hex((n >>> 24) & 0xff) + hex((n >> 16) & 0xff) + hex((n >> 8) & 0xff) + hex(n & 0xff);
+    }
     default:
       return hex(v);
   }
 }
 
+const u16hex = (v: number) => {
+  const n = Math.max(0, Math.min(0xffff, Math.round(v)));
+  return hex(n >> 8) + hex(n & 0xff);
+};
+
+/** Mode 01 data bytes for a PID, handling PIDs that carry several values. */
+function encodeObdPid(pid: number, live: Partial<Record<LiveKey, number>>): string | null {
+  if (pid === 0x6d) {
+    if (live.railCmd === undefined) return null;
+    return "03" + u16hex(live.railCmd * 10) + u16hex((live.railAct ?? 0) * 10) + "000000000000";
+  }
+  if (pid === 0x70) {
+    if (live.boostCmd === undefined) return null;
+    return "03" + u16hex(live.boostCmd / 0.03125) + u16hex((live.boostAct ?? 0) / 0.03125) + "0000000000";
+  }
+  if (pid === 0x7a) {
+    if (live.dpfDelta === undefined) return null;
+    const n = Math.round(live.dpfDelta / 0.01) & 0xffff;
+    return "01" + hex(n >> 8) + hex(n & 0xff) + "00000000";
+  }
+  const def = PIDS.find((p) => p.pid === pid);
+  if (!def) return null;
+  const v = live[def.key];
+  return v === undefined ? null : encodePid(def.key, v);
+}
+
+/** Format a response the way an ELM327 prints it with headers OFF (CAN multi-frame uses "N:" lines). */
+function elmFormat(full: string): string {
+  if (full.length / 2 <= 7) return full;
+  const bytes = full.length / 2;
+  const lines = [bytes.toString(16).toUpperCase().padStart(3, "0")];
+  lines.push("0:" + full.slice(0, 12));
+  let rest = full.slice(12);
+  let i = 1;
+  while (rest.length) {
+    lines.push(`${(i % 16).toString(16).toUpperCase()}:` + rest.slice(0, 14).padEnd(14, "0"));
+    rest = rest.slice(14);
+    i++;
+  }
+  return lines.join("\r");
+}
+
+/** ISO-TP frames as printed with headers ON (ATH1 ATS0), padded with AA like many ECUs do. */
+function isoTpFrames(id: number, ext: boolean, data: number[]): string[] {
+  const idStr = id.toString(16).toUpperCase().padStart(ext ? 8 : 3, "0");
+  const pad = (b: number[]) => [...b, ...Array(8 - b.length).fill(0xaa)].map(hex).join("");
+  if (data.length <= 7) return [idStr + pad([data.length, ...data])];
+  const out = [idStr + pad([0x10 | (data.length >> 8), data.length & 0xff, ...data.slice(0, 6)])];
+  let sn = 1;
+  for (let i = 6; i < data.length; i += 7) {
+    out.push(idStr + pad([0x20 | (sn & 0x0f), ...data.slice(i, i + 7)]));
+    sn++;
+  }
+  return out;
+}
+
+const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
+
+function encodeDtcBytes(code: string): [number, number] {
+  const letter = "PCBU".indexOf(code[0]);
+  return [(letter << 6) | (parseInt(code[1], 16) << 4) | parseInt(code[2], 16), parseInt(code.slice(3), 16)];
+}
+
 function supportedBitmap(base: number, live: Partial<Record<LiveKey, number>>): string {
-  const pids = new Set<number>([0x01, 0x20, 0x40]);
+  const pids = new Set<number>([0x01, 0x20, 0x40, 0x60, 0x80, 0xa0]);
   PIDS.forEach((p) => live[p.key] !== undefined && pids.add(p.pid));
   let out = "";
   for (let byte = 0; byte < 4; byte++) {
@@ -229,6 +452,12 @@ export class SimulatorTransport implements Transport {
   public engineRunning = true;
   private cleared = false;
   public latencyMs = 15;
+  private headers = false;
+  private header = "7DF";
+  private cp = "18";
+  private clearedEcus = new Set<number>();
+  /** actuator tests the mechanic ran, for tests and UI feedback */
+  public actuatorLog: string[] = [];
 
   constructor(public scenario: Scenario, seed = 42) {
     this.name = "محاكي: " + scenario.name;
@@ -251,9 +480,123 @@ export class SimulatorTransport implements Transport {
     else queueMicrotask(emit);
   }
 
-  private respond(cmd: string): string {
+  get ecus(): SimEcu[] {
     const sc = this.scenario;
-    if (cmd === "ATZ") return "ELM327 v1.5";
+    return (
+      sc.ecus ?? [
+        { short: "ECM", req: 0x7e0, res: 0x7e8, partNumber: "SIM-ECM-01", swVersion: "0001", systemName: "ENGINE" },
+        { short: "TCM", req: 0x7e1, res: 0x7e9, partNumber: "SIM-TCM-01", swVersion: "0001", systemName: "GEARBOX" },
+      ]
+    );
+  }
+
+  private ecuDtcs(e: SimEcu): { code: string; ftb: number; status: number }[] {
+    if (this.clearedEcus.has(e.req)) return [];
+    if (e.dtcs) return e.dtcs.map((d) => ({ code: d.code, ftb: d.ftb ?? 0, status: d.status ?? 0x09 }));
+    if (e.short !== "ECM" || this.cleared) return [];
+    return [
+      ...this.scenario.stored.map((code) => ({ code, ftb: 0, status: 0x0b })),
+      ...this.scenario.pending.filter((c) => !this.scenario.stored.includes(c)).map((code) => ({ code, ftb: 0, status: 0x04 })),
+    ];
+  }
+
+  /** UDS service handler for one ECU. Returns the response payload or null for silence. */
+  private uds(e: SimEcu, req: number[]): number[] | null {
+    const sid = req[0];
+    const nrc = (c: number) => [0x7f, sid, c];
+    switch (sid) {
+      case 0x3e:
+        return [0x7e, 0x00];
+      case 0x10:
+        return [0x50, req[1] ?? 1, 0x00, 0x32, 0x01, 0xf4];
+      case 0x22: {
+        const did = (req[1] << 8) | req[2];
+        const vin = e.vin ?? this.scenario.vin;
+        const map: Record<number, number[] | undefined> = {
+          0xf190: ascii(vin),
+          0xf187: e.partNumber ? ascii(e.partNumber) : undefined,
+          0xf189: e.swVersion ? ascii(e.swVersion) : undefined,
+          0xf197: e.systemName ? ascii(e.systemName) : undefined,
+          0xf18c: ascii("SN" + e.req.toString(16).toUpperCase() + vin.slice(-6)),
+          ...e.dids,
+        };
+        const v = map[did];
+        return v ? [0x62, req[1], req[2], ...v] : nrc(0x31);
+      }
+      case 0x19: {
+        if (req[1] !== 0x02) return nrc(0x12);
+        const mask = req[2] ?? 0xff;
+        const recs = this.ecuDtcs(e)
+          .filter((d) => d.status & mask)
+          .flatMap((d) => [...encodeDtcBytes(d.code), d.ftb, d.status]);
+        return [0x59, 0x02, 0xff, ...recs];
+      }
+      case 0x14:
+        this.clearedEcus.add(e.req);
+        if (e.short === "ECM") this.cleared = true;
+        return [0x54];
+      case 0x2f: {
+        const did = (req[1] << 8) | req[2];
+        if (!e.actuators?.includes(did)) return nrc(0x31);
+        this.actuatorLog.push(`${e.short}:${did.toString(16)}:${req.slice(3).map(hex).join("")}`);
+        return [0x6f, req[1], req[2], ...req.slice(3)];
+      }
+      default:
+        if (sid >= 0x01 && sid <= 0x0a && e.short === "ECM") {
+          const r = this.respond(req.map(hex).join(""), true);
+          if (r === "NO DATA") return null;
+          const hexStr = r.includes(":") ? r.split("\r").filter((l) => l.includes(":")).map((l) => l.slice(2)).join("") : r;
+          const bytes: number[] = [];
+          for (let i = 0; i + 1 < hexStr.length; i += 2) bytes.push(parseInt(hexStr.slice(i, i + 2), 16));
+          if (r.includes(":")) bytes.length = parseInt(r.split("\r")[0], 16);
+          return bytes;
+        }
+        return nrc(0x11);
+    }
+  }
+
+  private udsDispatch(cmd: string): string {
+    const bytes: number[] = [];
+    for (let i = 0; i + 1 < cmd.length; i += 2) bytes.push(parseInt(cmd.slice(i, i + 2), 16));
+    const ext = this.header.length === 6;
+    const reqId = ext ? (parseInt(this.cp, 16) << 24) | parseInt(this.header, 16) : parseInt(this.header, 16);
+    const functional = ext ? (reqId & 0xffff00ff) === 0x18db00f1 : reqId === 0x7df;
+    const lines: string[] = [];
+    for (const e of this.ecus) {
+      const eReq = e.req;
+      if (!functional && eReq !== reqId) continue;
+      if (functional && bytes[0] !== 0x3e && e.short !== "ECM" && !(bytes[0] >= 1 && bytes[0] <= 0x0a)) continue;
+      if (functional && bytes[0] >= 1 && bytes[0] <= 0x0a && e.short !== "ECM") continue;
+      const r = this.uds(e, bytes);
+      if (r) lines.push(...isoTpFrames(e.res, ext, r));
+    }
+    return lines.length ? lines.join("\r") : "NO DATA";
+  }
+
+  private respond(cmd: string, internal = false): string {
+    const sc = this.scenario;
+    if (cmd === "ATZ") {
+      this.headers = false;
+      this.header = "7DF";
+      return "ELM327 v1.5";
+    }
+    if (cmd === "ATH1") {
+      this.headers = true;
+      return "OK";
+    }
+    if (cmd === "ATH0") {
+      this.headers = false;
+      return "OK";
+    }
+    if (cmd.startsWith("ATSH")) {
+      this.header = cmd.slice(4);
+      return "OK";
+    }
+    if (cmd.startsWith("ATCP")) {
+      this.cp = cmd.slice(4);
+      return "OK";
+    }
+    if (!internal && this.headers && /^[0-9A-F]+$/.test(cmd)) return this.udsDispatch(cmd);
     if (cmd === "ATRV") {
       const v = this.engineRunning ? (sc.live("idle", this.now(), this.rnd).moduleVoltage ?? 14) : sc.batteryOff;
       return v.toFixed(1) + "V";
@@ -266,7 +609,7 @@ export class SimulatorTransport implements Transport {
 
     if (mode === "01") {
       const pid = parseInt(cmd.slice(2, 4), 16);
-      if (pid === 0x00 || pid === 0x20 || pid === 0x40) return "41" + hex(pid) + supportedBitmap(pid, live);
+      if (pid % 0x20 === 0 && pid <= 0xc0) return "41" + hex(pid) + supportedBitmap(pid, live);
       if (pid === 0x01) {
         const codes = this.cleared ? 0 : sc.stored.length;
         const a = (codes > 0 ? 0x80 : 0) | codes;
@@ -274,11 +617,8 @@ export class SimulatorTransport implements Transport {
         const d = this.cleared ? 0x25 : 0x00;
         return "4101" + hex(a) + "07" + "65" + hex(d);
       }
-      const def = PIDS.find((p) => p.pid === pid);
-      if (!def) return "NO DATA";
-      const v = live[def.key];
-      if (v === undefined) return "NO DATA";
-      return "41" + hex(pid) + encodePid(def.key, v);
+      const data = encodeObdPid(pid, live);
+      return data === null ? "NO DATA" : elmFormat("41" + hex(pid) + data);
     }
     if (mode === "02") {
       const pid = parseInt(cmd.slice(2, 4), 16);
@@ -293,23 +633,11 @@ export class SimulatorTransport implements Transport {
       const list = this.cleared && mode !== "0A" ? [] : mode === "03" ? sc.stored : mode === "07" ? sc.pending : sc.permanent;
       const resp = hex(parseInt(mode, 16) + 0x40);
       const body = hex(list.length) + list.map(encodeDtc).join("");
-      const full = resp + body;
-      if (full.length / 2 <= 7) return full;
-      // ISO-TP multi-frame formatting as a real ELM327 prints it
-      const bytes = full.length / 2;
-      const lines = [bytes.toString(16).toUpperCase().padStart(3, "0")];
-      lines.push("0:" + full.slice(0, 12));
-      let rest = full.slice(12);
-      let i = 1;
-      while (rest.length) {
-        lines.push(`${(i % 16).toString(16).toUpperCase()}:` + rest.slice(0, 14).padEnd(14, "0"));
-        rest = rest.slice(14);
-        i++;
-      }
-      return lines.join("\r");
+      return elmFormat(resp + body);
     }
     if (mode === "04") {
       this.cleared = true;
+      this.clearedEcus.add(0x7e0);
       return "44";
     }
     if (cmd === "0902") {

@@ -4,6 +4,7 @@ import type { Phase, Sample, ScanData } from "./types";
 
 export const SCAN_KEYS: LiveKey[] = ["rpm", "speed", "load", "throttle", "coolant", "iat", "map", "maf", "stft1", "ltft1", "stft2", "ltft2", "timing", "o2b1s1", "o2b1s2", "moduleVoltage", "runtime"];
 const O2_KEYS: LiveKey[] = ["o2b1s1", "o2b1s2", "rpm"];
+export const DIESEL_KEYS: LiveKey[] = ["rpm", "speed", "load", "throttle", "coolant", "iat", "map", "maf", "railCmd", "railAct", "boostCmd", "boostAct", "egrCmd", "egrError", "dpfDelta", "moduleVoltage", "runtime"];
 
 export interface ScanOptions {
   deep: boolean;
@@ -50,12 +51,14 @@ export async function runScan(elm: Elm327, o: ScanOptions): Promise<ScanData> {
     }
   };
 
+  const diesel = o.vehicle.fuel === "diesel";
+  const keys = diesel ? DIESEL_KEYS : SCAN_KEYS;
   await o.onPhase?.("idle");
-  await collect("idle", o.idleSeconds, SCAN_KEYS, 32, o.deep ? 60 : 95, "تسجيل البيانات الحية في الخمول");
+  await collect("idle", o.idleSeconds, keys, 32, o.deep ? 60 : 95, "تسجيل البيانات الحية في الخمول");
   if (o.deep && rpmNow > 300 && !o.signal?.cancelled) {
     await o.onPhase?.("high");
-    await collect("high", o.highSeconds, SCAN_KEYS, 60, 85, "تسجيل البيانات عند 2500 دورة");
-    await collect("o2", o.o2Seconds ?? 8, O2_KEYS, 85, 97, "اختبار سرعة حساسات الأكسجين");
+    await collect("high", o.highSeconds, keys, 60, diesel ? 97 : 85, "تسجيل البيانات عند 2500 دورة");
+    if (!diesel) await collect("o2", o.o2Seconds ?? 8, O2_KEYS, 85, 97, "اختبار سرعة حساسات الأكسجين");
     await o.onPhase?.("idle");
   }
   p(100, "اكتمل الفحص");

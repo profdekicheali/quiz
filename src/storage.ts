@@ -1,10 +1,18 @@
 import type { AnalysisResult, ScanData } from "./analysis/types";
+import type { FullScan } from "./analysis/fullScan";
+import type { MileageVerdict } from "./analysis/mileage";
+import type { FactoryFinding } from "./analysis/factory";
+import type { Diagnosis } from "./agent/agent";
 
 export interface SavedReport {
   id: string;
   scan: ScanData;
   result: AnalysisResult;
+  full?: FullScan;
+  mileage?: MileageVerdict;
+  factory?: FactoryFinding[];
   ai?: string;
+  agentDiagnosis?: Diagnosis;
 }
 
 const KEY = "obd.reports.v1";
