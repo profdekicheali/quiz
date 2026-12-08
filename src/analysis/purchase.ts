@@ -27,6 +27,8 @@ export interface PurchaseInput {
   checklist: Record<string, CheckValue>;
   notes?: string;
   body?: BodyMap;
+  /** VIN written on the carte grise */
+  cgVin?: string;
 }
 
 export interface PurchaseResult {
@@ -158,6 +160,13 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
     positives.push({ ar: "الهيكل أصلي بدون بنتورة", fr: "Carrosserie d'origine" });
   }
 
+  // ---- papers vs car ----
+  const ecuVin = full?.vin ?? scan.vehicle.vin ?? null;
+  const cg = (input.cgVin ?? "").replace(/\s/g, "").toUpperCase();
+  const papersMismatch = !!(cg.length >= 11 && ecuVin && ecuVin.toUpperCase() !== cg);
+  if (papersMismatch) negatives.unshift({ ar: `رقم الهيكل في البطاقة الرمادية (${cg}) لا يطابق رقم الهيكل في كمبيوتر السيارة (${ecuVin})`, fr: "VIN carte grise ≠ VIN calculateur" });
+  else if (cg.length === 17 && ecuVin) positives.push({ ar: "رقم الهيكل في البطاقة الرمادية مطابق لكمبيوتر السيارة", fr: "VIN carte grise conforme au calculateur" });
+
   // ---- recommendation ----
   let rec = 100 - (100 - result.healthScore) * 0.5;
   rec -= { rolled_back: 35, suspicious: 15, insufficient: 5, consistent: 0 }[mileage?.status ?? "insufficient"];
@@ -167,6 +176,7 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
   for (const c of CHECKLIST) rec -= ck[c.id] === "bad" ? 6 : ck[c.id] === "fair" ? 2 : 0;
   if (ageYears !== null && ageYears > 15) rec -= 5;
   rec -= body.penalty;
+  if (papersMismatch) rec -= 25;
   const recommendation = clamp(Math.round(rec));
   const verdict: PurchaseResult["verdict"] =
     recommendation >= 75

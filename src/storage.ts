@@ -4,6 +4,18 @@ import type { MileageVerdict } from "./analysis/mileage";
 import type { FactoryFinding } from "./analysis/factory";
 import type { Diagnosis } from "./agent/agent";
 
+/** Customer and registration data (typed or read from the carte grise). */
+export interface ClientInfo {
+  owner?: string;
+  phone?: string;
+  plate?: string;
+  cgVin?: string;
+  make?: string;
+  model?: string;
+  firstReg?: string;
+  fuel?: string;
+}
+
 export interface SavedReport {
   id: string;
   scan: ScanData;
@@ -13,6 +25,7 @@ export interface SavedReport {
   factory?: FactoryFinding[];
   ai?: string;
   agentDiagnosis?: Diagnosis;
+  client?: ClientInfo;
   purchase?: { checklist: Record<string, "good" | "fair" | "bad" | "unknown">; notes?: string; buyer?: string; body?: Record<string, "original" | "repainted" | "putty" | "replaced" | "dent" | "scratch"> };
 }
 
@@ -58,4 +71,15 @@ export function setPref(k: string, v: string) {
   } catch {
     /* ignore */
   }
+}
+
+export function getClientDraft(): ClientInfo {
+  try {
+    return JSON.parse(getPref("clientDraft", "{}"));
+  } catch {
+    return {};
+  }
+}
+export function setClientDraft(c: ClientInfo) {
+  setPref("clientDraft", JSON.stringify(c));
 }

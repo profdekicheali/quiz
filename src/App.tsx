@@ -10,6 +10,7 @@ import { LiveView } from "./ui/LiveView";
 import { AgentChat } from "./ui/AgentChat";
 import { WorkshopView } from "./ui/WorkshopView";
 import { PurchaseView } from "./ui/PurchaseView";
+import { WorkshopSettings } from "./ui/WorkshopSettings";
 import { DialogView, type Dialog } from "./ui/Modals";
 import { Bi, Btn, Card, Ico } from "./ui/kit";
 import { createHost } from "./agent/host";
@@ -351,7 +352,17 @@ export default function App() {
             />
           )}
           {tab === "agent" && <AgentChat apiKey={apiKey} host={host} connected={!!elm} />}
-          {tab === "report" && report && <Report key={report.id} report={report} apiKey={apiKey} />}
+          {tab === "report" && report && (
+            <Report
+              key={report.id}
+              report={report}
+              apiKey={apiKey}
+              onChange={(r) => {
+                setReport(r);
+                setHistory(loadReports());
+              }}
+            />
+          )}
           {tab === "live" && <LiveView elm={elm} sim={sim} />}
           {tab === "workshop" && (
             <WorkshopView
@@ -383,12 +394,7 @@ export default function App() {
                   />
                 </p>
               </Card>
-              <Card icon="workshop" title="اسم الورشة" fr="Nom de l'atelier">
-                <label className="field">
-                  <Bi ar="يظهر في تقارير البيع والشراء المطبوعة" fr="Affiché sur les rapports imprimés" />
-                  <input defaultValue={getPref("workshopName", "")} onChange={(e) => setPref("workshopName", e.target.value)} placeholder="Garage …" />
-                </label>
-              </Card>
+              <WorkshopSettings />
               <Card icon="settings" title="المظهر" fr="Apparence">
                 <div className="row wrap">
                   {[

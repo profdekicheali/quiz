@@ -7,6 +7,9 @@ import { ModulesSection, MileageSection, FactorySection, AgentDiagnosisSection, 
 import { Bi, Btn, Card, Ico } from "./kit";
 import { LocationMap, PartIcon, partFor } from "./parts";
 import { PhotoLocator } from "./PhotoLocator";
+import { PrintHeader } from "./PrintHeader";
+import { ClientCard } from "./ClientCard";
+import { saveReport, getClientDraft, setClientDraft, type ClientInfo } from "../storage";
 
 const KIND = { stored: ["مؤكد", "Confirmé"], pending: ["معلّق", "En attente"], permanent: ["دائم", "Permanent"] } as const;
 const VERDICT = { safe: ["آمنة للقيادة", "Roulable"], caution: ["قيادة بحذر", "Rouler avec prudence"], stop: ["توقف فورًا", "Arrêt immédiat"] } as const;
@@ -15,8 +18,16 @@ const SEV_FR = { critical: "Critique – arrêt", high: "Élevée", medium: "Moy
 const DIFF_FR: Record<string, string> = { سهل: "Facile", متوسط: "Moyen", صعب: "Difficile" };
 const FIND_ICON = { ok: "check", warn: "alert", bad: "alert", info: "list" } as const;
 
-export function Report({ report, apiKey }: { report: SavedReport; apiKey: string }) {
+export function Report({ report, apiKey, onChange }: { report: SavedReport; apiKey: string; onChange: (r: SavedReport) => void }) {
   const { scan, result: r } = report;
+  const [client, setClient] = useState<ClientInfo>(report.client ?? getClientDraft());
+  const changeClient = (c: ClientInfo) => {
+    setClient(c);
+    setClientDraft(c);
+    const nr = { ...report, client: c };
+    saveReport(nr);
+    onChange(nr);
+  };
   const [open, setOpen] = useState<string | null>(r.causes[0]?.id ?? null);
   const car = [scan.vehicle.label, report.full?.make, report.full?.year].filter(Boolean).join(" ");
 
@@ -35,6 +46,7 @@ export function Report({ report, apiKey }: { report: SavedReport; apiKey: string
 
   return (
     <div>
+      <PrintHeader title="تقرير تشخيص" titleFr="Rapport de diagnostic" client={client} car={car} vin={report.full?.vin ?? scan.vehicle.vin} date={scan.date} />
       <section className={"hero " + r.verdict.level}>
         <Gauge value={r.healthScore} />
         <div>
@@ -180,6 +192,10 @@ export function Report({ report, apiKey }: { report: SavedReport; apiKey: string
           ))}
         </ul>
       </Card>
+
+      <div className="noprint">
+        <ClientCard client={client} onChange={changeClient} apiKey={apiKey} ecuVin={report.full?.vin ?? scan.vehicle.vin} />
+      </div>
 
       <ConfirmRepair report={report} />
     </div>

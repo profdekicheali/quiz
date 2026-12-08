@@ -98,3 +98,49 @@ export async function parseBodyAI(apiKey: string, text: string): Promise<BodyMap
   for (const x of res.parsed_output.panels) map[x.panel] = x.state;
   return map;
 }
+
+const CarteGrise = z.object({
+  readable: z.boolean(),
+  owner: z.string(),
+  plate: z.string(),
+  vin: z.string(),
+  make: z.string(),
+  model: z.string(),
+  first_registration: z.string(),
+  fuel: z.string(),
+  note_ar: z.string(),
+});
+export type CarteGriseData = z.infer<typeof CarteGrise>;
+
+/** Read an Algerian carte grise (vehicle registration card, Arabic/French) from a photo. */
+export async function readCarteGrise(apiKey: string, jpegBase64: string): Promise<CarteGriseData> {
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  const res = await client.beta.messages.parse({
+    model: "claude-opus-5-5",
+    max_tokens: 8000,
+    thinking: { type: "adaptive" },
+    output_config: { effort: "medium", format: betaZodOutputFormat(CarteGrise) },
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: "image/jpeg", data: jpegBase64 } },
+          {
+            type: "text",
+            text:
+              "Photo d'une carte grise algérienne (arabe / français), prise par un mécanicien pour remplir un rapport de diagnostic.\n" +
+              "Extrais : nom du propriétaire (tel qu'écrit), numéro d'immatriculation (matricule, format algérien ex. 12345 116 16), " +
+              "numéro de châssis / VIN (17 caractères si lisible), marque, type/modèle, date de première mise en circulation, énergie (carburant).\n" +
+              "Recopie exactement, sans inventer. Champ illisible ou absent = chaîne vide. readable=false si la photo n'est pas une carte grise ou est illisible. " +
+              "note_ar : une phrase en arabe (ce qui manque ou est douteux).",
+          },
+        ],
+      },
+    ],
+  });
+  if (res.stop_reason === "refusal" || !res.parsed_output) throw new Error("تعذّر قراءة البطاقة الرمادية.");
+  const out = res.parsed_output;
+  return { ...out, vin: out.vin.replace(/[^A-Z0-9]/gi, "").toUpperCase() };
+}

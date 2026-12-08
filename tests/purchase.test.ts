@@ -43,6 +43,15 @@ describe("buy / sell report", () => {
     expect(hit.scores.find((s) => s.id === "body")!.score).toBeLessThan(60);
   }, 20000);
 
+  it("carte grise VIN different from the car's computer is a strong warning", async () => {
+    const r = await report("healthy");
+    const ok = analyzePurchase(r, { checklist: {}, cgVin: r.full!.vin! });
+    const bad = analyzePurchase(r, { checklist: {}, cgVin: "VF1AAAAAA12345678" });
+    expect(ok.positives.some((x) => x.fr.includes("VIN carte grise conforme"))).toBe(true);
+    expect(bad.negatives[0].fr).toContain("VIN carte grise");
+    expect(bad.recommendation).toBeLessThanOrEqual(ok.recommendation - 25);
+  }, 20000);
+
   it("needed repairs give a negotiation total", async () => {
     const r = await report("hdi_rail");
     const p = analyzePurchase(r, { checklist: {} });

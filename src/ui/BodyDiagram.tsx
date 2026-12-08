@@ -84,6 +84,7 @@ export function BodyCheck({ map, onChange, apiKey }: { map: BodyMap; onChange: (
     <Card icon="car" title="حالة الهيكل والبنتورة" fr="Carrosserie et peinture">
       <div className="body-grid">
         <div>
+          <div className="noprint">
           <label className="field">
             <Bi ar="اكتب حالة السيارة من الخارج" fr="Décrivez l'état extérieur" />
             <textarea
@@ -140,6 +141,7 @@ export function BodyCheck({ map, onChange, apiKey }: { map: BodyMap; onChange: (
           <p className="muted" style={{ marginBottom: 6 }}>
             <Bi ar="أو اختر لونًا ثم اضغط على القطعة في الرسم:" fr="Ou choisissez un état puis touchez la pièce :" />
           </p>
+          </div>
           <div className="chips legend">
             {STATES.map((s) => (
               <button key={s.id} className={"chip " + (brush === s.id ? "sel" : "")} onClick={() => setBrush(s.id)}>

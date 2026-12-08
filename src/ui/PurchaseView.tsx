@@ -3,7 +3,9 @@ import type { SavedReport } from "../storage";
 import { saveReport } from "../storage";
 import { analyzePurchase, CHECKLIST, type CheckValue } from "../analysis/purchase";
 import { Bi, Btn, Card, Ico } from "./kit";
-import { getPref, setPref } from "../storage";
+import { getPref, setPref, getClientDraft, setClientDraft, type ClientInfo } from "../storage";
+import { ClientCard } from "./ClientCard";
+import { PrintHeader } from "./PrintHeader";
 import { BodyCheck } from "./BodyDiagram";
 import type { BodyMap } from "../analysis/body";
 
@@ -27,21 +29,30 @@ export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey }: 
   const [checklist, setChecklist] = useState<Record<string, CheckValue>>(report?.purchase?.checklist ?? {});
   const [notes, setNotes] = useState(report?.purchase?.notes ?? "");
   const [body, setBody] = useState<BodyMap>(report?.purchase?.body ?? loadDraft());
-  const p = useMemo(() => (report ? analyzePurchase(report, { checklist, notes, body }) : null), [report, checklist, notes, body]);
-  const changeBody = (m: BodyMap) => {
-    setBody(m);
-    setPref("bodyDraft", JSON.stringify(m));
+  const [client, setClient] = useState<ClientInfo>(report?.client ?? getClientDraft());
+  const p = useMemo(() => (report ? analyzePurchase(report, { checklist, notes, body, cgVin: client.cgVin }) : null), [report, checklist, notes, body, client.cgVin]);
+  const changeClient = (c: ClientInfo) => {
+    setClient(c);
+    setClientDraft(c);
     if (report) {
-      const r = { ...report, purchase: { checklist, notes, body: m } };
+      const r = { ...report, client: c, purchase: { checklist, notes, body } };
       saveReport(r);
       onChange(r);
     }
   };
-  const workshop = getPref("workshopName", "");
+  const changeBody = (m: BodyMap) => {
+    setBody(m);
+    setPref("bodyDraft", JSON.stringify(m));
+    if (report) {
+      const r = { ...report, client, purchase: { checklist, notes, body: m } };
+      saveReport(r);
+      onChange(r);
+    }
+  };
 
   const persist = (cl: Record<string, CheckValue>, n: string) => {
     if (!report) return;
-    const r = { ...report, purchase: { checklist: cl, notes: n, body } };
+    const r = { ...report, client, purchase: { checklist: cl, notes: n, body } };
     saveReport(r);
     onChange(r);
   };
@@ -63,6 +74,7 @@ export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey }: 
             </p>
           )}
         </Card>
+        <ClientCard client={client} onChange={changeClient} apiKey={apiKey} />
         <BodyCheck map={body} onChange={changeBody} apiKey={apiKey} />
       </div>
     );
@@ -73,6 +85,7 @@ export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey }: 
 
   return (
     <div className="purchase">
+      <PrintHeader title="تقرير فحص قبل الشراء" titleFr="Rapport de contrôle avant achat" client={client} car={car} vin={report.full?.vin ?? report.scan.vehicle.vin} date={report.scan.date} />
       <section className={"hero buy-" + lvl}>
         <Ring value={p.recommendation} level={lvl} />
         <div>
@@ -85,7 +98,6 @@ export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey }: 
           <p className="muted" style={{ margin: "6px 0" }}>
             {car}
             {report.scan.vehicle.vin && <span className="mono"> · {report.scan.vehicle.vin}</span>} · {new Date(report.scan.date).toLocaleDateString("fr-FR")}
-            {workshop && ` · ${workshop}`}
           </p>
           <div className="kpis">
             <span className={"kpi " + (p.mileageTrust.level === "bad" ? "bad" : p.mileageTrust.level === "ok" ? "ok" : "")}>
@@ -156,6 +168,10 @@ export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey }: 
       </div>
 
       <BodyCheck map={body} onChange={changeBody} apiKey={apiKey} />
+
+      <div className="noprint">
+        <ClientCard client={client} onChange={changeClient} apiKey={apiKey} ecuVin={report.full?.vin ?? report.scan.vehicle.vin} />
+      </div>
 
       <Card icon="list" title="تقييم الأقسام" fr="Évaluation par partie">
         <div className="systems">
