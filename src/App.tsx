@@ -94,7 +94,8 @@ export default function App() {
       setElm(e);
       setSim(s);
       setReport(null);
-      setStatus(`متصل: ${transport.name} — ${info.protocol.replace(/^AUTO,\s*/, "")}`);
+      const chip = info.chip ? `شريحة ${info.chip}` : kind === "sim" ? "" : `${info.elm || "ELM327"} (ليست STN: قد لا تُقرأ كل العقول)`;
+      setStatus(`متصل: ${transport.name} — ${info.protocol.replace(/^AUTO,\s*/, "")}${chip ? " — " + chip : ""}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setStatus("غير متصل");

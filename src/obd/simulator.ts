@@ -603,6 +603,7 @@ export class SimulatorTransport implements Transport {
     }
     if (cmd === "ATDPN") return "A6";
     if (cmd === "ATDP") return "AUTO, ISO 15765-4 (CAN 11/500)";
+    if (cmd === "STI") return "STN2120 v5.6.19";
     if (cmd.startsWith("AT")) return "OK";
     const mode = cmd.slice(0, 2);
     const live = this.engineRunning ? sc.live(this.phase, this.now(), this.rnd) : { coolant: 30, iat: 28, baro: 100, map: 100, moduleVoltage: sc.batteryOff, fuelLevel: 55 };

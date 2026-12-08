@@ -71,3 +71,12 @@ describe("ELM327 against simulator", () => {
     expect(await elm.readDtcs("03")).toEqual(sc.stored);
   });
 });
+
+describe("adapter chip detection", () => {
+  it("recognises an STN chip", async () => {
+    const sim = new SimulatorTransport(SCENARIOS[0]);
+    sim.latencyMs = 0;
+    const elm = new Elm327(sim);
+    expect((await elm.init()).chip).toContain("STN");
+  });
+});

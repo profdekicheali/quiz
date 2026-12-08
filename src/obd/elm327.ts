@@ -44,6 +44,8 @@ export class Elm327 {
   public supported = new Set<number>();
   public log: string[] = [];
   public protocolNum = "";
+  /** adapter chip identification: "STN…" on genuine OBDLink/STN adapters, null on plain ELM327 */
+  public chip: string | null = null;
 
   constructor(private transport: Transport) {
     transport.onData((chunk) => {
@@ -88,9 +90,12 @@ export class Elm327 {
     return p;
   }
 
-  async init(): Promise<{ elm: string; protocol: string }> {
+  async init(): Promise<{ elm: string; protocol: string; chip: string | null }> {
     const elm = await this.send("ATZ", 6000);
     for (const c of ["ATE0", "ATL0", "ATS0", "ATH0", "ATAT1", "ATSP0"]) await this.send(c);
+    // STN chips (OBDLink, vLinker…) answer STI; clones answer "?"
+    const sti = (await this.send("STI", 2000)).trim();
+    this.chip = /STN|OBDLink/i.test(sti) ? sti : null;
     // Trigger protocol search
     await this.send("0100", 10000);
     const dp = await this.send("ATDPN");
@@ -99,7 +104,7 @@ export class Elm327 {
     this.protocolNum = num;
     this.isCan = /^[6-9AB]$/i.test(num);
     await this.loadSupported();
-    return { elm: elm.trim(), protocol: this.protocol };
+    return { elm: elm.trim(), protocol: this.protocol, chip: this.chip };
   }
 
   private async loadSupported() {

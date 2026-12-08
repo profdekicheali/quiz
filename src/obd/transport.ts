@@ -91,10 +91,37 @@ export async function connectBluetooth(): Promise<Transport> {
   };
 }
 
-export async function connectSerial(baudRate = 38400): Promise<Transport> {
+/** Common adapter speeds: STN/OBDLink (115200), classic ELM327 (38400), old clones (9600), fast STN (500000). */
+const BAUDS = [115200, 38400, 9600, 500000, 230400];
+
+/**
+ * Open a USB/serial adapter, trying each common speed until the adapter answers "ATI".
+ * Pass `baudRate` to force one speed.
+ */
+export async function connectSerial(baudRate?: number): Promise<Transport> {
   const serial = (navigator as AnyNav).serial;
   if (!serial) throw new Error("المتصفح لا يدعم Web Serial. استخدم Chrome أو Edge على الحاسوب.");
   const port = await serial.requestPort();
+  for (const baud of baudRate ? [baudRate] : BAUDS) {
+    const t = await openPort(port, baud);
+    if (baudRate || (await answers(t))) return t;
+    await t.close();
+  }
+  throw new Error("القارئ لا يرد على أي سرعة اتصال. تأكد من تثبيت تعريف القارئ (driver) وأنه موصول بالسيارة والمفتاح على ON.");
+}
+
+async function answers(t: Transport): Promise<boolean> {
+  let buf = "";
+  t.onData((s) => (buf += s));
+  await t.write("\rATI\r").catch(() => {});
+  for (let i = 0; i < 15; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    if (/ELM|STN|OBDLink|>/.test(buf)) return true;
+  }
+  return false;
+}
+
+async function openPort(port: any, baudRate: number): Promise<Transport> {
   await port.open({ baudRate });
   const writer = port.writable.getWriter();
   const reader = port.readable.getReader();
@@ -116,7 +143,7 @@ export async function connectSerial(baudRate = 38400): Promise<Transport> {
   const encoder = new TextEncoder();
   return {
     kind: "serial",
-    name: "USB OBD",
+    name: `USB OBD (${baudRate})`,
     async write(text) {
       await writer.write(encoder.encode(text));
     },
