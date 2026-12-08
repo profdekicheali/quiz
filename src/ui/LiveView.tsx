@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Elm327 } from "../obd/elm327";
 import type { SimulatorTransport } from "../obd/simulator";
 import { PID_BY_KEY, PIDS, type LiveKey } from "../obd/pids";
+import { Bi, Btn, Card } from "./kit";
 
 const DEFAULT: LiveKey[] = ["rpm", "coolant", "stft1", "ltft1", "maf", "o2b1s1", "o2b1s2", "moduleVoltage"];
 const MAX_POINTS = 120;
@@ -50,38 +51,40 @@ export function LiveView({ elm, sim }: { elm: Elm327 | null; sim: SimulatorTrans
 
   const toggle = (k: LiveKey) => setKeys((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]));
 
-  if (!elm) return <main className="card">اتصل بالقارئ أولًا من تبويب «الفحص».</main>;
+  if (!elm)
+    return (
+      <Card icon="plug" title="القيم الحية" fr="Paramètres en temps réel">
+        <Bi ar="اتصل بالقارئ أولًا من تبويب «الفحص»." fr="Connectez d'abord l'interface (onglet Diagnostic)." />
+      </Card>
+    );
 
   return (
-    <main>
-      <section className="card">
-        <div className="row wrap">
-          {!running ? (
-            <button className="primary" onClick={start} disabled={!keys.length}>
-              بدء القراءة
-            </button>
-          ) : (
-            <button onClick={stop}>إيقاف</button>
-          )}
-          {running && <span className="muted">{hz} قراءة/ث — اختر قيمًا أقل لسرعة أعلى</span>}
-          {sim && (
-            <label className="inline">
-              المحاكي:
-              <select defaultValue={sim.phase} onChange={(e) => (sim.phase = e.target.value as typeof sim.phase)}>
-                <option value="idle">خمول</option>
-                <option value="high">2500 دورة</option>
+    <div>
+      <Card
+        icon="live"
+        title="القيم الحية"
+        fr="Paramètres en temps réel"
+        actions={
+          <div className="row wrap">
+            {!running ? <Btn kind="primary" icon="live" ar="بدء القراءة" fr="Démarrer" onClick={start} disabled={!keys.length} /> : <Btn icon="stop" ar="إيقاف" fr="Arrêter" onClick={stop} />}
+            {sim && (
+              <select defaultValue={sim.phase} onChange={(e) => (sim.phase = e.target.value as typeof sim.phase)} style={{ width: "auto" }}>
+                <option value="idle">خمول · Ralenti</option>
+                <option value="high">2500 دورة · tr/min</option>
               </select>
-            </label>
-          )}
-        </div>
-        <div className="chips small">
+            )}
+          </div>
+        }
+      >
+        {running && <p className="muted" style={{ marginTop: 0 }}>{hz} / s</p>}
+        <div className="chips">
           {PIDS.filter((p) => elm.isSupported(p.pid)).map((p) => (
             <button key={p.key} disabled={running} className={"chip " + (keys.includes(p.key) ? "sel" : "")} onClick={() => toggle(p.key)}>
               {p.name}
             </button>
           ))}
         </div>
-      </section>
+      </Card>
       <section className="tiles">
         {keys.map((k) => {
           const def = PID_BY_KEY[k];
@@ -98,7 +101,7 @@ export function LiveView({ elm, sim }: { elm: Elm327 | null; sim: SimulatorTrans
           );
         })}
       </section>
-    </main>
+    </div>
   );
 }
 

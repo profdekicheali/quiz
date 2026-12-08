@@ -10,10 +10,13 @@ export interface AskSpec {
   question: string;
   how_to?: string;
   expected?: string;
-  answer_type: "number" | "choice" | "text";
+  answer_type: "number" | "choice" | "text" | "photo";
   choices?: string[];
   unit?: string;
 }
+
+/** The mechanic's answer: text, or a photo (base64 JPEG) with an optional comment. */
+export type Answer = string | { text: string; jpegBase64: string };
 
 export interface Diagnosis {
   cause_id?: string;
@@ -30,7 +33,7 @@ export interface AgentHost {
   fullScan(): Promise<unknown>;
   readLive(keys: string[], seconds: number, instruction?: string): Promise<unknown>;
   readModuleData(ecuReq: number, dids: number[]): Promise<unknown>;
-  ask(spec: AskSpec): Promise<string>;
+  ask(spec: AskSpec): Promise<Answer>;
   confirm(title: string, detail: string): Promise<boolean>;
   actuatorTest(ecuReq: number, did: number, control: number[], description: string): Promise<unknown>;
   clearCodes(ecuReq: number | null): Promise<unknown>;
@@ -53,8 +56,9 @@ const SYSTEM = `أنت «المهندس»: مهندس تشخيص سيارات خ
 1. ابدأ بـ get_overview. إذا لم يوجد فحص بعد، شغّل full_scan.
 2. حلّل كل الأدلة معًا: أكواد كل العقول، لقطة التجميد، القيم الحية، الأعراض، وحالات الورشة السابقة. ميّز الكود الأصلي من الأكواد الناتجة عنه.
 3. ضع فرضيات مرتبة، ثم اختر الخطوة التالية التي تفرّق بين الفرضيات أكثر وبأقل جهد: قراءة قيم حية بشرط محدد (خمول، 2500 دورة، تسارع)، أو قراءة من عقل، أو قياس يقوم به الميكانيكي.
-4. عندما تحتاج قياسًا لا يأخذه الجهاز (جهد، مقاومة، ضغط وقود يدوي، فحص بصري، اختبار رجوع البخاخات…) استعمل ask_mechanic، واشرح في how_to بالضبط ماذا يقيس، وأين، وفي أي حالة (مفتاح ON، محرك يعمل…)، وما القيمة الطبيعية المتوقعة.
-5. كرر حتى تصل إلى ثقة عالية (≥ 85%) أو لا يبقى اختبار مفيد. ثم استعمل save_diagnosis واكتب خلاصة قصيرة.
+4. يمكنك طلب صورة من الميكانيكي (answer_type = photo) لترى بنفسك: خرطوم مشقوق، تسريب زيت أو مازوت، لون الدخان، رقم مكتوب على قطعة، حالة بوجي، أو مكان قطعة في حجرة المحرك. صف ما تراه في الصورة بدقة، وقل إن كانت غير واضحة.
+5. عندما تحتاج قياسًا لا يأخذه الجهاز (جهد، مقاومة، ضغط وقود يدوي، فحص بصري، اختبار رجوع البخاخات…) استعمل ask_mechanic، واشرح في how_to بالضبط ماذا يقيس، وأين، وفي أي حالة (مفتاح ON، محرك يعمل…)، وما القيمة الطبيعية المتوقعة.
+6. كرر حتى تصل إلى ثقة عالية (≥ 85%) أو لا يبقى اختبار مفيد. ثم استعمل save_diagnosis واكتب خلاصة قصيرة.
 
 قواعد صارمة:
 - لا تخترع أرقام أطراف أو ألوان أسلاك أو قيم مواصفات خاصة بطراز. إذا لم تكن متأكدًا قل ذلك صراحة، واطلب من الميكانيكي التحقق من المخطط الكهربائي، أو صِف الاختبار على مستوى القطعة (التغذية، الأرضي، الإشارة).
@@ -89,7 +93,7 @@ export const TOOLS: BetaTool[] = [
         question: { type: "string" },
         how_to: { type: "string", description: "كيف يقيس بالضبط، وفي أي حالة" },
         expected: { type: "string", description: "القيمة الطبيعية المتوقعة" },
-        answer_type: { type: "string", enum: ["number", "choice", "text"] },
+        answer_type: { type: "string", enum: ["number", "choice", "text", "photo"], description: "photo: اطلب صورة (خرطوم، رقم قطعة، لون دخان، مكان قطعة، تسريب…)" },
         choices: { type: "array", items: { type: "string" } },
         unit: { type: "string" },
       },
@@ -147,7 +151,7 @@ export function validate(name: string, i: In): string | null {
     case "read_module_data":
       return typeof i.ecu_req === "number" && isArr(i.dids, "number") ? null : "ecu_req و dids[] مطلوبة";
     case "ask_mechanic":
-      return typeof i.question === "string" && ["number", "choice", "text"].includes(i.answer_type as string) ? null : "question و answer_type مطلوبة";
+      return typeof i.question === "string" && ["number", "choice", "text", "photo"].includes(i.answer_type as string) ? null : "question و answer_type مطلوبة";
     case "actuator_test":
       return typeof i.ecu_req === "number" && typeof i.did === "number" && isArr(i.control, "number") && typeof i.description === "string" ? null : "مدخلات ناقصة";
     case "clear_codes":
@@ -171,8 +175,17 @@ export async function executeTool(host: AgentHost, name: string, i: In): Promise
       return host.readLive(i.keys as string[], Math.min(60, Math.max(2, i.seconds as number)), i.instruction as string | undefined);
     case "read_module_data":
       return host.readModuleData(i.ecu_req as number, (i.dids as number[]).slice(0, 20));
-    case "ask_mechanic":
-      return { answer: await host.ask(i as unknown as AskSpec) };
+    case "ask_mechanic": {
+      const a = await host.ask(i as unknown as AskSpec);
+      if (typeof a === "string") return { answer: a };
+      return {
+        answer: a.text || "(صورة)",
+        __content: [
+          { type: "text", text: JSON.stringify({ answer: a.text || "أرسل الميكانيكي صورة" }) },
+          { type: "image", source: { type: "base64", media_type: "image/jpeg", data: a.jpegBase64 } },
+        ],
+      };
+    }
     case "actuator_test": {
       const ok = await host.confirm("اختبار تشغيل قطعة", `${i.description}\nالعقل 0x${(i.ecu_req as number).toString(16).toUpperCase()} — المعرّف 0x${(i.did as number).toString(16).toUpperCase()}`);
       if (!ok) return { declined: true, note: "الميكانيكي رفض تنفيذ الاختبار." };
@@ -278,7 +291,8 @@ export class DiagnosticAgent {
           try {
             const r = await executeTool(this.host, u.name, input);
             this.ev.onTool(u.name, input, "done", summarize(u.name, r));
-            results.push({ type: "tool_result", tool_use_id: u.id, content: JSON.stringify(r) });
+            const blocks = (r as { __content?: BetaToolResultBlockParam["content"] })?.__content;
+            results.push({ type: "tool_result", tool_use_id: u.id, content: blocks ?? JSON.stringify(r) });
           } catch (e) {
             const m = e instanceof Error ? e.message : String(e);
             this.ev.onTool(u.name, input, "error", m);

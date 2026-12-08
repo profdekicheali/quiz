@@ -1,121 +1,127 @@
 import { useState } from "react";
 import type { SavedReport } from "../storage";
 import { SEVERITY_NAMES } from "../kb/dtcs";
+import { CAUSE_FR, SYSTEM_FR, dtcFr, titleFr } from "../i18n/fr";
+import type { RankedCause } from "../analysis/types";
 import { ModulesSection, MileageSection, FactorySection, AgentDiagnosisSection, ConfirmRepair } from "./ReportExtra";
+import { Bi, Btn, Card, Ico } from "./kit";
+import { LocationMap, PartIcon, partFor } from "./parts";
+import { PhotoLocator } from "./PhotoLocator";
 
-const KIND = { stored: "مؤكد", pending: "معلّق", permanent: "دائم" } as const;
-const VERDICT = { safe: "آمنة للقيادة", caution: "قيادة بحذر", stop: "توقف فورًا" } as const;
-const SRC = { dtc: "كود", live: "بيانات حية", freeze: "لقطة تجميد", symptom: "عَرَض", pattern: "ترابط", workshop: "سجل الورشة" } as const;
+const KIND = { stored: ["مؤكد", "Confirmé"], pending: ["معلّق", "En attente"], permanent: ["دائم", "Permanent"] } as const;
+const VERDICT = { safe: ["آمنة للقيادة", "Roulable"], caution: ["قيادة بحذر", "Rouler avec prudence"], stop: ["توقف فورًا", "Arrêt immédiat"] } as const;
+const SRC = { dtc: "كود", live: "قيم حية", freeze: "لقطة تجميد", symptom: "عَرَض", pattern: "ترابط", workshop: "سجل الورشة" } as const;
+const SEV_FR = { critical: "Critique – arrêt", high: "Élevée", medium: "Moyenne", low: "Faible" } as const;
+const DIFF_FR: Record<string, string> = { سهل: "Facile", متوسط: "Moyen", صعب: "Difficile" };
+const FIND_ICON = { ok: "check", warn: "alert", bad: "alert", info: "list" } as const;
 
-export function Report({ report }: { report: SavedReport }) {
+export function Report({ report, apiKey }: { report: SavedReport; apiKey: string }) {
   const { scan, result: r } = report;
   const [open, setOpen] = useState<string | null>(r.causes[0]?.id ?? null);
+  const car = [scan.vehicle.label, report.full?.make, report.full?.year].filter(Boolean).join(" ");
 
   function exportJson() {
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `obd-report-${scan.date.slice(0, 10)}.json`;
+    a.download = `rapport-${scan.date.slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
   }
 
+  const moduleCount = report.full?.ecus.length;
+  const mileageBad = report.mileage?.status === "rolled_back";
+  const factoryBad = report.factory?.filter((f) => f.status === "bad").length ?? 0;
+
   return (
-    <main className="report">
-      <section className={"verdict " + r.verdict.level}>
+    <div>
+      <section className={"hero " + r.verdict.level}>
         <Gauge value={r.healthScore} />
         <div>
-          <h2>{VERDICT[r.verdict.level]}</h2>
+          <h2>
+            <Bi ar={VERDICT[r.verdict.level][0]} fr={VERDICT[r.verdict.level][1]} />
+          </h2>
           <p>{r.verdict.text}</p>
-          <small className="muted">
-            {scan.vehicle.label ? scan.vehicle.label + " · " : ""}
-            {scan.vehicle.vin ? "VIN " + scan.vehicle.vin + " · " : ""}
-            {new Date(scan.date).toLocaleString("ar")}
-          </small>
-        </div>
-      </section>
-
-      <section className="card">
-        <h2>الخلاصة</h2>
-        <p className="summary">{r.summary}</p>
-        <div className="row wrap noprint">
-          <button onClick={() => window.print()}>طباعة / PDF</button>
-          <button onClick={exportJson}>تصدير JSON</button>
-        </div>
-      </section>
-
-      <section className="card">
-        <h2>صحة الأنظمة</h2>
-        <div className="systems">
-          {r.systemScores.map((s) => (
-            <div key={s.system} className="sys">
-              <span>{s.name}</span>
-              <div className="bar">
-                <div className={"s" + Math.min(3, Math.floor(s.score / 25))} style={{ width: s.score + "%" }} />
-              </div>
-              <b>{s.score}</b>
-            </div>
-          ))}
+          <div className="kpis">
+            <span className={"kpi " + (r.dtcs.length ? "bad" : "ok")}>
+              <b>{r.dtcs.length}</b> <Bi ar="أكواد" fr="défauts" />
+            </span>
+            {moduleCount !== undefined && (
+              <span className="kpi">
+                <b>{moduleCount}</b> <Bi ar="عقول" fr="calculateurs" />
+              </span>
+            )}
+            {report.mileage && (
+              <span className={"kpi " + (mileageBad ? "bad" : report.mileage.status === "consistent" ? "ok" : "")}>
+                <Ico name="odometer" size={16} /> <Bi ar={report.mileage.title} />
+              </span>
+            )}
+            {report.factory && (
+              <span className={"kpi " + (factoryBad ? "bad" : "ok")}>
+                <Ico name="factory" size={16} /> <Bi ar={factoryBad ? `${factoryBad} مخالفة للمصنع` : "مطابقة للمصنع"} fr={factoryBad ? `${factoryBad} non-conformité(s)` : "Conforme usine"} />
+              </span>
+            )}
+          </div>
+          <p className="muted" style={{ margin: "10px 0 0" }}>
+            {car && car + " · "}
+            {scan.vehicle.vin && <span className="mono">{scan.vehicle.vin} · </span>}
+            {new Date(scan.date).toLocaleString("ar-DZ")}
+          </p>
         </div>
       </section>
 
       {report.agentDiagnosis && <AgentDiagnosisSection d={report.agentDiagnosis} />}
-      {report.mileage && <MileageSection m={report.mileage} />}
-      {report.factory && <FactorySection f={report.factory} />}
 
       {r.causes.length > 0 && (
-        <section className="card wide">
-          <h2>الأسباب الجذرية المرجحة</h2>
-          <p className="muted">مرتبة حسب الاحتمال المحسوب من كل الأدلة مجتمعة، وليس من الكود وحده.</p>
+        <Card icon="tool" title="الأسباب الجذرية المرجحة" className="causes">
+          <p className="muted" style={{ marginTop: 0 }}>
+            <Bi ar="مرتبة حسب الاحتمال المحسوب من كل الأدلة مجتمعة." fr="Classées selon la probabilité calculée sur l'ensemble des indices." />
+          </p>
           {r.causes.map((c, i) => (
-            <div key={c.id} className={"cause " + (open === c.id ? "open" : "")}>
-              <button className="cause-head" onClick={() => setOpen(open === c.id ? null : c.id)}>
-                <span className="rank">{i + 1}</span>
-                <span className="cname">{c.name}</span>
-                <span className="prob">
-                  <span style={{ width: Math.round(c.probability * 100) + "%" }} />
-                </span>
-                <b>{Math.round(c.probability * 100)}%</b>
-              </button>
-              {open === c.id && (
-                <div className="cause-body">
-                  <div className="meta">
-                    <span>التكلفة التقديرية: ${c.cost[0]}–${c.cost[1]}</span>
-                    <span>الصعوبة: {c.difficulty}</span>
-                    <span>{c.diy ? "يمكن إصلاحه بنفسك" : "يُنصح بورشة"}</span>
-                  </div>
-                  <h4>لماذا؟</h4>
-                  <ul className="evidence">
-                    {c.evidence.map((e, j) => (
-                      <li key={j} className={e.lr > 1 ? "pro" : "con"}>
-                        <span className="tag">{SRC[e.source]}</span> {e.text} <small>×{e.lr.toFixed(1)}</small>
-                      </li>
-                    ))}
-                  </ul>
-                  <h4>خطة الاختبار (بالترتيب)</h4>
-                  <ol>
-                    {c.tests.map((t, j) => (
-                      <li key={j}>{t}</li>
-                    ))}
-                  </ol>
-                  <p className="muted">القطع المحتملة: {c.parts.join("، ")}</p>
-                </div>
-              )}
-            </div>
+            <CauseCard key={c.id} c={c} i={i} open={open === c.id} toggle={() => setOpen(open === c.id ? null : c.id)} apiKey={apiKey} car={car} />
           ))}
-        </section>
+        </Card>
       )}
 
+      <div className="grid2">
+        <Card
+          icon="report"
+          title="الخلاصة"
+          actions={
+            <div className="row noprint">
+              <Btn icon="print" ar="طباعة" fr="Imprimer" onClick={() => window.print()} />
+              <Btn icon="download" ar="JSON" fr="Export" onClick={exportJson} />
+            </div>
+          }
+        >
+          <p className="summary">{r.summary}</p>
+        </Card>
+        <Card icon="gauge" title="صحة الأنظمة">
+          <div className="systems">
+            {r.systemScores.map((s) => (
+              <div key={s.system} className="sys">
+                <Bi ar={s.name} fr={SYSTEM_FR[s.system]} />
+                <div className="bar">
+                  <div className={"s" + Math.min(3, Math.floor(s.score / 25))} style={{ width: s.score + "%" }} />
+                </div>
+                <b>{s.score}</b>
+              </div>
+            ))}
+          </div>
+        </Card>
+        {report.mileage && <MileageSection m={report.mileage} />}
+        {report.factory && <FactorySection f={report.factory} />}
+      </div>
+
       {r.chains.length > 0 && (
-        <section className="card wide">
-          <h2>ترابط الأعطال (ما هو السبب وما هو النتيجة)</h2>
+        <Card icon="link" title="ترابط الأعطال" fr="Liens entre les défauts (cause → conséquence)">
           {r.chains.map((ch, i) => (
             <div key={i} className="chain">
               <div className="chain-row">
-                <span className="pill primary">{ch.primary}</span>
-                <span className="arrow">←يسبب</span>
+                <span className="cpill primary">{ch.primary}</span>
+                <span className="arrow">← يسبب · provoque</span>
                 {ch.secondary.map((s) => (
-                  <span key={s} className="pill">
+                  <span key={s} className="cpill">
                     {s}
                   </span>
                 ))}
@@ -123,53 +129,140 @@ export function Report({ report }: { report: SavedReport }) {
               <p>{ch.explanation}</p>
             </div>
           ))}
-        </section>
+        </Card>
       )}
 
-      <section className="card wide">
-        <h2>كل أكواد الأعطال ({r.dtcs.length})</h2>
-        {r.dtcs.length === 0 && <p className="muted">لا توجد أكواد.</p>}
-        <table className="dtcs">
-          <tbody>
+      <Card icon="alert" title={`كل أكواد الأعطال (${r.dtcs.length})`} fr={`Tous les codes défaut (${r.dtcs.length})`}>
+        {r.dtcs.length === 0 ? (
+          <p className="muted">
+            <Bi ar="لا توجد أكواد." fr="Aucun code défaut." />
+          </p>
+        ) : (
+          <div className="dtc-list">
             {r.dtcs.map((d) => (
-              <tr key={d.code}>
-                <td dir="ltr" className="code">
-                  {d.code}
-                </td>
-                <td>
-                  {d.ecu && <span className="tag">{d.ecu}</span>} {d.desc}
+              <div key={(d.ecu ?? "") + d.code} className="dtc">
+                <span className="code mono">{d.code}</span>
+                <div>
+                  <Bi ar={d.desc} fr={dtcFr(d.code)} />
                   {d.drive && <div className="drive">⚠ {d.drive}</div>}
-                </td>
-                <td>
-                  <span className="tag">{KIND[d.kind]}</span>
-                </td>
-                <td>
-                  <span className={"sev " + d.severity}>{SEVERITY_NAMES[d.severity]}</span>
-                </td>
-              </tr>
+                </div>
+                <div className="dtc-tags">
+                  {d.ecu && <span className="tag info">{d.ecu}</span>}
+                  <span className="tag">
+                    {KIND[d.kind][0]} · {KIND[d.kind][1]}
+                  </span>
+                  <span className={"sev " + d.severity}>
+                    {SEVERITY_NAMES[d.severity]} · {SEV_FR[d.severity]}
+                  </span>
+                </div>
+              </div>
             ))}
-          </tbody>
-        </table>
-      </section>
+          </div>
+        )}
+      </Card>
 
       {report.full && <ModulesSection full={report.full} />}
 
-      <section className="card wide">
-        <h2>ملاحظات البيانات الحية والإنذارات المبكرة</h2>
+      <Card icon="live" title="ملاحظات البيانات الحية والإنذارات المبكرة">
         <ul className="findings">
           {r.findings.map((f, i) => (
             <li key={i} className={f.status}>
-              <b>
-                {f.early && <span className="tag early">إنذار مبكر</span>} {f.title.replace("إنذار مبكر: ", "")}
-              </b>
-              <span>{f.detail}</span>
+              <span className="fi">
+                <Ico name={FIND_ICON[f.status]} size={16} />
+              </span>
+              <div>
+                <b>
+                  {f.early && <span className="tag warn">إنذار مبكر · Alerte</span>} <Bi ar={f.title.replace("إنذار مبكر: ", "")} fr={titleFr(f.title)} />
+                </b>
+                <span className="det">{f.detail}</span>
+              </div>
             </li>
           ))}
         </ul>
-      </section>
+      </Card>
 
       <ConfirmRepair report={report} />
-    </main>
+    </div>
+  );
+}
+
+function CauseCard({ c, i, open, toggle, apiKey, car }: { c: RankedCause; i: number; open: boolean; toggle: () => void; apiKey: string; car: string }) {
+  const part = partFor(c.id);
+  return (
+    <div className={"cause " + (open ? "open" : "")}>
+      <button className="cause-head" onClick={toggle}>
+        <span className="part-tile">
+          <span className="rank">{i + 1}</span>
+          {part ? <PartIcon icon={part.icon} size={38} /> : <Ico name="tool" size={28} />}
+        </span>
+        <span className="cname">
+          <Bi ar={c.name} fr={CAUSE_FR[c.id]} />
+        </span>
+        <span className="prob">
+          <span style={{ width: Math.round(c.probability * 100) + "%" }} />
+        </span>
+        <span className="pct">{Math.round(c.probability * 100)}%</span>
+      </button>
+      {open && (
+        <div className="cause-body">
+          <div>
+            <div className="meta">
+              <span className="tag">
+                ${c.cost[0]}–${c.cost[1]}
+              </span>
+              <span className="tag">
+                {c.difficulty} · {DIFF_FR[c.difficulty]}
+              </span>
+              <span className={"tag " + (c.diy ? "ok" : "warn")}>{c.diy ? "سهل الإصلاح · Faisable" : "يُنصح بورشة · Atelier"}</span>
+            </div>
+            <h4>
+              <Ico name="list" size={18} /> <Bi ar="خطة الاختبار" fr="Plan de test" />
+            </h4>
+            <ol>
+              {c.tests.map((t, j) => (
+                <li key={j}>{t}</li>
+              ))}
+            </ol>
+            <h4 style={{ marginTop: 14 }}>
+              <Ico name="check" size={18} /> <Bi ar="لماذا؟" />
+            </h4>
+            <ul className="evidence">
+              {c.evidence.map((e, j) => (
+                <li key={j} className={e.lr > 1 ? "pro" : "con"}>
+                  <span>
+                    <span className="tag">{SRC[e.source]}</span> {e.text} <small>×{e.lr.toFixed(1)}</small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="muted">القطع: {c.parts.join("، ")}</p>
+          </div>
+          {part && (
+            <div className="where-box">
+              <h4>
+                <Ico name="pin" size={18} /> <Bi ar="أين توجد القطعة؟" />
+              </h4>
+              <div className="where-head">
+                <PartIcon icon={part.icon} size={56} />
+                <div>
+                  <b>
+                    <Bi ar={part.ar} fr={part.fr} />
+                  </b>
+                  <div className="muted">
+                    <Bi ar={part.where} fr={part.whereFr} />
+                  </div>
+                </div>
+              </div>
+              <LocationMap zone={part.zone} label={part.where} />
+              <p className="muted" style={{ margin: "6px 0 0" }}>
+                <Bi ar="المكان تقريبي ويختلف حسب الطراز." fr="Emplacement indicatif, variable selon le modèle." />
+              </p>
+              <PhotoLocator apiKey={apiKey} part={part} car={car} />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -180,14 +273,14 @@ function Gauge({ value }: { value: number }) {
   const y = 60 - 48 * Math.sin(rad);
   const color = value >= 85 ? "var(--ok)" : value >= 60 ? "var(--warn)" : "var(--bad)";
   return (
-    <svg viewBox="0 0 120 72" className="gauge" role="img" aria-label={`صحة السيارة ${value}`}>
-      <path d="M12 60 A48 48 0 0 1 108 60" fill="none" stroke="var(--line)" strokeWidth="10" strokeLinecap="round" />
-      <path d={`M12 60 A48 48 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}`} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round" />
-      <text x="60" y="58" textAnchor="middle" fontSize="24" fontWeight="700" fill="currentColor">
+    <svg viewBox="0 0 120 74" className="gauge" role="img" aria-label={`صحة السيارة ${value}`}>
+      <path d="M12 60 A48 48 0 0 1 108 60" fill="none" stroke="var(--bg-2)" strokeWidth="11" strokeLinecap="round" />
+      {value > 0 && <path d={`M12 60 A48 48 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}`} fill="none" stroke={color} strokeWidth="11" strokeLinecap="round" />}
+      <text x="60" y="56" textAnchor="middle" fontSize="26" fontWeight="700" fill="currentColor">
         {value}
       </text>
-      <text x="60" y="70" textAnchor="middle" fontSize="8" fill="var(--muted)">
-        من 100
+      <text x="60" y="71" textAnchor="middle" fontSize="8" fill="var(--muted)">
+        الصحة · Santé
       </text>
     </svg>
   );

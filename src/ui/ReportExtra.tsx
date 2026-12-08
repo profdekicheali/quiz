@@ -5,31 +5,30 @@ import type { FactoryFinding } from "../analysis/factory";
 import type { Diagnosis } from "../agent/agent";
 import type { SavedReport } from "../storage";
 import { CAUSES } from "../kb/causes";
+import { CAUSE_FR, dtcFr, titleFr } from "../i18n/fr";
 import { workshop } from "../workshop";
+import { Bi, Btn, Card, Ico } from "./kit";
 
 const hex = (n: number) => n.toString(16).toUpperCase();
-const km = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("ar") + " كم");
+const km = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("fr-FR") + " km");
 
 export function ModulesSection({ full }: { full: FullScan }) {
   const withCodes = full.ecus.filter((e) => e.dtcs.length).length;
   return (
-    <section className="card wide">
-      <h2>
-        كل عقول السيارة ({full.ecus.length}) — {withCodes ? `${withCodes} فيها أعطال` : "لا أعطال"}
-      </h2>
-      <p className="muted">
+    <Card icon="chip" title={`كل عقول السيارة (${full.ecus.length})`} fr={`Tous les calculateurs (${full.ecus.length}) — ${withCodes ? withCodes + " en défaut" : "aucun défaut"}`}>
+      <p className="muted" style={{ marginTop: 0 }}>
         {full.make}
-        {full.year ? ` · ${full.year}` : ""} · مدة المسح {Math.round(full.durationMs / 1000)} ث
+        {full.year ? ` · ${full.year}` : ""} · {Math.round(full.durationMs / 1000)} s
       </p>
       <div className="table-wrap">
         <table className="modules">
           <thead>
             <tr>
-              <th>العقل</th>
-              <th>العنوان</th>
-              <th>رقم القطعة / البرنامج</th>
-              <th>رقم الهيكل</th>
-              <th>الأعطال</th>
+              <th><Bi ar="العقل" fr="Calculateur" /></th>
+              <th><Bi ar="العنوان" fr="Adresse" /></th>
+              <th><Bi ar="رقم القطعة / البرنامج" fr="Référence / logiciel" /></th>
+              <th><Bi ar="رقم الهيكل" fr="VIN" /></th>
+              <th><Bi ar="الأعطال" fr="Défauts" /></th>
             </tr>
           </thead>
           <tbody>
@@ -44,19 +43,17 @@ export function ModulesSection({ full }: { full: FullScan }) {
                     {hex(e.addr.req)}→{hex(e.addr.res)}
                   </td>
                   <td dir="ltr" className="mono">
-                    {e.partNumber ?? "—"}
-                    <br />
-                    <small>{e.swVersion ?? ""}</small>
+                    {e.partNumber ?? "—"} <small className="muted">{e.swVersion ?? ""}</small>
                   </td>
-                  <td>{e.vin ? <span className={vinOk ? "ok-t" : "bad-t"}>{vinOk ? "✓ مطابق" : "✕ مختلف"}</span> : "—"}</td>
+                  <td>{e.vin ? <span className={vinOk ? "ok-t" : "bad-t"}>{vinOk ? "✓ مطابق · OK" : "✕ مختلف · Différent"}</span> : "—"}</td>
                   <td>
                     {e.dtcs.length === 0
-                      ? "—"
+                      ? <span className="ok-t">✓</span>
                       : e.dtcs.map((d) => (
-                          <div key={d.code + d.ftb}>
-                            <span className="mono">{d.code}</span> {d.desc}
+                          <div key={d.code + d.ftb} style={{ marginBottom: 4 }}>
+                            <span className="mono"><b>{d.code}</b></span> <Bi ar={d.desc} fr={dtcFr(d.code)} />
                             {d.ftbText && <small className="muted"> ({d.ftbText})</small>}
-                            {!d.confirmed && <span className="tag">متقطع</span>}
+                            {!d.confirmed && <span className="tag warn">متقطع · Intermittent</span>}
                           </div>
                         ))}
                   </td>
@@ -66,22 +63,24 @@ export function ModulesSection({ full }: { full: FullScan }) {
           </tbody>
         </table>
       </div>
-    </section>
+    </Card>
   );
 }
 
 export function MileageSection({ m }: { m: MileageVerdict }) {
   const cls = { consistent: "ok", suspicious: "warn", rolled_back: "bad", insufficient: "info" }[m.status];
   return (
-    <section className={"card mileage " + cls}>
-      <h2>الكيلومتراج الحقيقي: {m.title}</h2>
-      <div className="km-row">
+    <Card icon="odometer" title="الكيلومتراج الحقيقي" className={"mileage " + cls}>
+      <span className={"tag " + cls} style={{ marginBottom: 10 }}>
+        {m.title} · {titleFr(m.title)}
+      </span>
+      <div className="km-row" style={{ marginTop: 10 }}>
         <div>
-          <small>المعروض</small>
+          <small><Bi ar="المعروض في العداد" fr="Affiché au compteur" /></small>
           <b>{km(m.displayedKm)}</b>
         </div>
         <div>
-          <small>الحقيقي التقديري</small>
+          <small><Bi ar="الحقيقي التقديري" fr="Réel estimé" /></small>
           <b>{km(m.estimatedRealKm)}</b>
         </div>
       </div>
@@ -91,52 +90,56 @@ export function MileageSection({ m }: { m: MileageVerdict }) {
         ))}
       </ul>
       {m.readings.length > 0 && (
-        <table className="dtcs">
+        <table className="small-table">
           <tbody>
             {m.readings.map((r, i) => (
               <tr key={i}>
                 <td>{r.source}</td>
-                <td className="mono">{km(r.km)}</td>
+                <td className="mono" dir="ltr">{km(r.km)}</td>
                 <td>{r.note && <small className="muted">{r.note}</small>}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-    </section>
+    </Card>
   );
 }
 
 export function FactorySection({ f }: { f: FactoryFinding[] }) {
   return (
-    <section className="card">
-      <h2>حالة المصنع مقابل الحالة الحالية</h2>
+    <Card icon="factory" title="حالة المصنع مقابل الحالة الحالية">
       <ul className="findings">
         {f.map((x, i) => (
           <li key={i} className={x.status}>
-            <b>{x.title}</b>
-            <span>{x.detail}</span>
+            <span className="fi">
+              <Ico name={x.status === "ok" ? "check" : "alert"} size={16} />
+            </span>
+            <div>
+              <b><Bi ar={x.title} fr={titleFr(x.title)} /></b>
+              <span className="det">{x.detail}</span>
+            </div>
           </li>
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }
 
 export function AgentDiagnosisSection({ d }: { d: Diagnosis }) {
   return (
-    <section className="card wide agent-diag">
-      <h2>
-        تشخيص المهندس الذكي: {d.title} <span className="tag">{Math.round(d.confidence * 100)}%</span>
-      </h2>
+    <Card icon="ai" title="تشخيص المهندس الذكي" className="agent-diag" actions={<span className="tag ok">{Math.round(d.confidence * 100)}%</span>}>
+      <h3 style={{ margin: "0 0 6px" }}>
+        <Bi ar={d.title} fr={d.cause_id ? CAUSE_FR[d.cause_id] : undefined} />
+      </h3>
       <p>{d.explanation}</p>
       <ol>
         {d.repair_steps.map((s, i) => (
           <li key={i}>{s}</li>
         ))}
       </ol>
-      {d.parts?.length ? <p className="muted">القطع: {d.parts.join("، ")}</p> : null}
-    </section>
+      {d.parts?.length ? <p className="muted">{d.parts.join("، ")}</p> : null}
+    </Card>
   );
 }
 
@@ -151,44 +154,48 @@ export function ConfirmRepair({ report }: { report: SavedReport }) {
     .filter((c) => !suggested.includes(c.id))
     .sort((a, b) => a.name.localeCompare(b.name, "ar"));
   return (
-    <section className="card wide noprint">
-      <h2>بعد الإصلاح: ما الذي أصلح العطل فعلًا؟</h2>
-      <p className="muted">كل تأكيد يجعل التحليل أدق للسيارات القادمة بنفس الأعطال.</p>
+    <Card icon="check" title="بعد الإصلاح: ما الذي أصلح العطل فعلًا؟" className="noprint">
+      <p className="muted" style={{ marginTop: 0 }}>
+        <Bi ar="كل تأكيد يجعل التحليل أدق للسيارات القادمة." fr="Chaque confirmation rend l'analyse plus précise pour les prochains véhicules." />
+      </p>
       <div className="row wrap">
-        <label>
-          السبب الحقيقي
+        <label className="field">
+          <Bi ar="السبب الحقيقي" fr="Cause réelle" />
           <select value={cause} onChange={(e) => (setCause(e.target.value), setSaved(false))}>
-            <optgroup label="الأسباب المقترحة">
+            <optgroup label="المقترحة · Proposées">
               {suggested.map((id) => (
                 <option key={id} value={id}>
-                  {CAUSES[id].name}
+                  {CAUSES[id].name} — {CAUSE_FR[id]}
                 </option>
               ))}
             </optgroup>
-            <optgroup label="أسباب أخرى">
+            <optgroup label="أخرى · Autres">
               {others.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {c.name} — {CAUSE_FR[c.id]}
                 </option>
               ))}
             </optgroup>
           </select>
         </label>
-        <label>
-          ملاحظة (القطعة، المكان…)
-          <input value={note} onChange={(e) => (setNote(e.target.value), setSaved(false))} placeholder="مثال: خرطوم فاكيوم تحت المشعب مشقوق" />
+        <label className="field">
+          <Bi ar="ملاحظة (القطعة، المكان…)" fr="Note (pièce, emplacement…)" />
+          <input value={note} onChange={(e) => (setNote(e.target.value), setSaved(false))} placeholder="Durite de dépression fissurée…" />
         </label>
       </div>
-      <button
-        className="primary"
-        disabled={!cause}
-        onClick={() => {
-          workshop.confirm(report.id, cause, note);
-          setSaved(true);
-        }}
-      >
-        {saved ? "✓ تم الحفظ في سجل الورشة" : "تأكيد الإصلاح"}
-      </button>
-    </section>
+      <div style={{ marginTop: 12 }}>
+        <Btn
+          kind={saved ? "default" : "primary"}
+          icon="check"
+          ar={saved ? "تم الحفظ في سجل الورشة" : "تأكيد الإصلاح"}
+          fr={saved ? "Enregistré" : "Confirmer la réparation"}
+          disabled={!cause}
+          onClick={() => {
+            workshop.confirm(report.id, cause, note);
+            setSaved(true);
+          }}
+        />
+      </div>
+    </Card>
   );
 }

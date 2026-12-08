@@ -5,6 +5,8 @@ import { workshop } from "../workshop";
 import { discoverMileageDids } from "../analysis/fullScan";
 import { MILEAGE_SCAN_RANGES, BRAND_NAMES } from "../kb/brands";
 import { CAUSES } from "../kb/causes";
+import { CAUSE_FR } from "../i18n/fr";
+import { Bi, Btn, Card } from "./kit";
 
 export function WorkshopView({ elm, report, history, onOpen, onDelete }: { elm: Elm327 | null; report: SavedReport | null; history: SavedReport[]; onOpen: (r: SavedReport) => void; onDelete: (id: string) => void }) {
   const cases = workshop.cases();
@@ -14,28 +16,30 @@ export function WorkshopView({ elm, report, history, onOpen, onDelete }: { elm: 
 
   return (
     <main>
-      <section className="card">
-        <h2>ذاكرة الورشة</h2>
+      <Card icon="workshop" title="ذاكرة الورشة">
         <div className="stats">
           <div>
             <b>{Object.keys(JSON.parse(workshop.export()).vehicles).length}</b>
-            <small>سيارة</small>
+            <Bi ar="سيارة" fr="véhicules" />
           </div>
           <div>
             <b>{cases.length}</b>
-            <small>فحص</small>
+            <Bi ar="فحص" fr="diagnostics" />
           </div>
           <div>
             <b>{confirmed.length}</b>
-            <small>إصلاح مؤكد</small>
+            <Bi ar="إصلاح مؤكد" fr="réparations confirmées" />
           </div>
           <div>
             <b>{workshop.learned().length}</b>
-            <small>موقع كيلومتراج مُتعلَّم</small>
+            <Bi ar="موقع كيلومتراج مُتعلَّم" fr="emplacements km appris" />
           </div>
         </div>
         <div className="row wrap noprint">
-          <button
+          <Btn
+            icon="download"
+            ar="نسخة احتياطية (تصدير)"
+            fr="Sauvegarde (export)"
             onClick={() => {
               const blob = new Blob([workshop.export()], { type: "application/json" });
               const a = document.createElement("a");
@@ -43,10 +47,8 @@ export function WorkshopView({ elm, report, history, onOpen, onDelete }: { elm: 
               a.download = `workshop-backup-${new Date().toISOString().slice(0, 10)}.json`;
               a.click();
             }}
-          >
-            نسخة احتياطية (تصدير)
-          </button>
-          <button onClick={() => fileRef.current?.click()}>استيراد نسخة</button>
+          />
+          <Btn icon="report" ar="استيراد نسخة" fr="Importer" onClick={() => fileRef.current?.click()} />
           <input
             ref={fileRef}
             type="file"
@@ -65,12 +67,11 @@ export function WorkshopView({ elm, report, history, onOpen, onDelete }: { elm: 
             }}
           />
         </div>
-      </section>
+      </Card>
 
       <MileageWizard elm={elm} report={report} onLearned={() => force((x) => x + 1)} />
 
-      <section className="card">
-        <h2>سجل الفحوصات</h2>
+      <Card icon="list" title="سجل الفحوصات">
         {history.length === 0 && <p className="muted">لا توجد فحوصات محفوظة بعد.</p>}
         <ul className="history">
           {history.map((h, i) => {
@@ -84,17 +85,17 @@ export function WorkshopView({ elm, report, history, onOpen, onDelete }: { elm: 
                 </button>
                 <span className={"score s" + Math.min(3, Math.floor(h.result.healthScore / 25))}>{h.result.healthScore}</span>
                 {delta !== null && delta !== 0 && <span className={delta > 0 ? "up" : "down"}>{delta > 0 ? `▲${delta}` : `▼${-delta}`}</span>}
-                {h.mileage?.status === "rolled_back" && <span className="tag bad-bg">عداد مُرجَع</span>}
-                {c?.confirmedCause && <span className="tag ok-bg">✓ {CAUSES[c.confirmedCause]?.name}</span>}
+                {h.mileage?.status === "rolled_back" && <span className="tag bad">عداد مُرجَع · Compteur trafiqué</span>}
+                {c?.confirmedCause && <span className="tag ok">✓ {CAUSES[c.confirmedCause]?.name} · {CAUSE_FR[c.confirmedCause]}</span>}
                 <span className="muted">{h.result.dtcs.map((d) => d.code).join(" ") || "بدون أكواد"}</span>
-                <button className="icon" title="حذف" onClick={() => onDelete(h.id)}>
+                <button className="icon-btn" title="حذف" onClick={() => onDelete(h.id)}>
                   ✕
                 </button>
               </li>
             );
           })}
         </ul>
-      </section>
+      </Card>
     </main>
   );
 }
@@ -110,8 +111,7 @@ function MileageWizard({ elm, report, onLearned }: { elm: Elm327 | null; report:
   const cancel = useRef(false);
 
   return (
-    <section className="card">
-      <h2>معالج اكتشاف أماكن الكيلومتراج</h2>
+    <Card icon="odometer" title="معالج اكتشاف أماكن الكيلومتراج">
       <p className="muted">
         على سيارة تعرف كيلومتراجها الحقيقي (عدادها سليم): اختر عقلًا، اكتب الرقم المعروض، وسيبحث البرنامج عن المكان الذي يخزّنه فيه. بعد الحفظ يقرأه تلقائيًا في كل سيارة من نفس الماركة.
       </p>
@@ -138,8 +138,11 @@ function MileageWizard({ elm, report, onLearned }: { elm: Elm327 | null; report:
           </div>
           <div className="row">
             {!busy ? (
-              <button
-                className="primary"
+              <Btn
+                kind="primary"
+                icon="scan"
+                ar="ابحث (عدة دقائق)"
+                fr="Rechercher (quelques minutes)"
                 disabled={ecuReq === "" || !known}
                 onClick={async () => {
                   const ecu = full.ecus.find((e) => e.addr.req === ecuReq)!.addr;
@@ -152,12 +155,10 @@ function MileageWizard({ elm, report, onLearned }: { elm: Elm327 | null; report:
                     setBusy(false);
                   }
                 }}
-              >
-                ابحث (عدة دقائق)
-              </button>
+              />
             ) : (
               <>
-                <button onClick={() => (cancel.current = true)}>إيقاف</button>
+                <Btn icon="stop" ar="إيقاف" fr="Arrêter" onClick={() => (cancel.current = true)} />
                 <span className="muted">{Math.round(pct * 100)}%</span>
               </>
             )}
@@ -168,19 +169,20 @@ function MileageWizard({ elm, report, onLearned }: { elm: Elm327 | null; report:
               <span className="mono">DID 0x{h.did.toString(16).toUpperCase()}</span>
               <span>{h.km.toLocaleString("ar")} كم</span>
               <span className="muted">{h.encoding}</span>
-              <button
+              <Btn
+                icon="check"
+                ar="احفظ هذا الموقع"
+                fr="Enregistrer"
                 onClick={() => {
                   workshop.learn({ brand: full.brand, req: ecuReq as number, did: h.did, encoding: h.encoding as never });
                   onLearned();
                   alert(`تم الحفظ لماركة ${BRAND_NAMES[full.brand]}.`);
                 }}
-              >
-                احفظ هذا الموقع
-              </button>
+              />
             </div>
           ))}
         </>
       )}
-    </section>
+    </Card>
   );
 }

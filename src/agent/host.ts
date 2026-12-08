@@ -1,5 +1,5 @@
 /** Connects the AI agent's tools to the real adapter (or the simulator) and to the workshop UI. */
-import type { AgentHost, AskSpec, Diagnosis } from "./agent";
+import type { AgentHost, Answer, AskSpec, Diagnosis } from "./agent";
 import type { Elm327 } from "../obd/elm327";
 import type { SimulatorTransport } from "../obd/simulator";
 import { UdsClient, didAscii } from "../obd/uds";
@@ -17,7 +17,7 @@ export interface HostDeps {
   setReport: (r: SavedReport) => void;
   vehicle: () => ScanData["vehicle"];
   symptoms: () => string[];
-  ask: (spec: AskSpec) => Promise<string>;
+  ask: (spec: AskSpec) => Promise<Answer>;
   confirm: (title: string, detail: string) => Promise<boolean>;
   instruct: (text: string) => Promise<void>;
   progress: (pct: number, label: string) => void;

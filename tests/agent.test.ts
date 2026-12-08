@@ -107,3 +107,12 @@ describe("agent loop (mock model)", () => {
     expect(second.at(-1)!.content[0].content).toContain("11.2");
   });
 });
+
+describe("photo answers", () => {
+  it("a photo from the mechanic reaches the model as an image block", async () => {
+    const s = await setup("healthy");
+    const host = { ...s.host, ask: async () => ({ text: "خرطوم", jpegBase64: "AAAA" }) };
+    const r = (await executeTool(host, "ask_mechanic", { question: "صوّر الخرطوم", answer_type: "photo" })) as { __content: { type: string }[] };
+    expect(r.__content.map((b) => b.type)).toEqual(["text", "image"]);
+  });
+});
