@@ -5,6 +5,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { PANELS, STATES, type BodyMap, type PanelState } from "../analysis/body";
 
 const Located = z.object({
   found: z.boolean(),
@@ -65,4 +66,35 @@ export async function locatePart(apiKey: string, jpegBase64: string, part: { ar:
   if (!out) throw new Error("لم يُرجع النموذج نتيجة صالحة.");
   const clamp = (v: number) => Math.max(0, Math.min(1, v));
   return { ...out, x: clamp(out.x), y: clamp(out.y), w: clamp(out.w), h: clamp(out.h), confidence: clamp(out.confidence) };
+}
+
+
+/** Free-form body description → panel states, for descriptions the local parser could not fully read. */
+export async function parseBodyAI(apiKey: string, text: string): Promise<BodyMap> {
+  const Out = z.object({
+    panels: z.array(z.object({ panel: z.enum(PANELS.map((p) => p.id) as [string, ...string[]]), state: z.enum(STATES.map((s) => s.id) as [PanelState, ...PanelState[]]) })),
+  });
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  const res = await client.beta.messages.parse({
+    model: "claude-opus-5-5",
+    max_tokens: 8000,
+    thinking: { type: "adaptive" },
+    output_config: { effort: "low", format: betaZodOutputFormat(Out) },
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    messages: [
+      {
+        role: "user",
+        content:
+          "Un mécanicien algérien décrit l'état de la carrosserie (arabe, darija ou français). Gauche = côté conducteur.\n" +
+          "Panneaux possibles : " + PANELS.map((p) => `${p.id} (${p.fr} / ${p.ar})`).join(", ") + ".\n" +
+          "États : original, repainted (repeint/مبنتر), putty (mastic/معجون), replaced (remplacé/مبدّل), dent (bosse/مضروب), scratch (rayure/مخدوش).\n" +
+          "Ne renvoie que les panneaux mentionnés. Description :\n" + text,
+      },
+    ],
+  });
+  if (res.stop_reason === "refusal" || !res.parsed_output) throw new Error("تعذّر تحليل الوصف.");
+  const map: BodyMap = {};
+  for (const x of res.parsed_output.panels) map[x.panel] = x.state;
+  return map;
 }

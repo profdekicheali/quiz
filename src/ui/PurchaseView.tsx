@@ -3,7 +3,9 @@ import type { SavedReport } from "../storage";
 import { saveReport } from "../storage";
 import { analyzePurchase, CHECKLIST, type CheckValue } from "../analysis/purchase";
 import { Bi, Btn, Card, Ico } from "./kit";
-import { getPref } from "../storage";
+import { getPref, setPref } from "../storage";
+import { BodyCheck } from "./BodyDiagram";
+import type { BodyMap } from "../analysis/body";
 
 const km = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("fr-FR") + " km");
 const kmAr = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("fr-FR") + " كم");
@@ -13,35 +15,56 @@ const VALS: [CheckValue, string, string][] = [
   ["bad", "سيئ", "Mauvais"],
 ];
 
-export function PurchaseView({ report, canRun, busy, onRun, onChange }: { report: SavedReport | null; canRun: boolean; busy: boolean; onRun: () => void; onChange: (r: SavedReport) => void }) {
+function loadDraft(): BodyMap {
+  try {
+    return JSON.parse(getPref("bodyDraft", "{}"));
+  } catch {
+    return {};
+  }
+}
+
+export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey }: { report: SavedReport | null; canRun: boolean; busy: boolean; onRun: () => void; onChange: (r: SavedReport) => void; apiKey: string }) {
   const [checklist, setChecklist] = useState<Record<string, CheckValue>>(report?.purchase?.checklist ?? {});
   const [notes, setNotes] = useState(report?.purchase?.notes ?? "");
-  const p = useMemo(() => (report ? analyzePurchase(report, { checklist, notes }) : null), [report, checklist, notes]);
+  const [body, setBody] = useState<BodyMap>(report?.purchase?.body ?? loadDraft());
+  const p = useMemo(() => (report ? analyzePurchase(report, { checklist, notes, body }) : null), [report, checklist, notes, body]);
+  const changeBody = (m: BodyMap) => {
+    setBody(m);
+    setPref("bodyDraft", JSON.stringify(m));
+    if (report) {
+      const r = { ...report, purchase: { checklist, notes, body: m } };
+      saveReport(r);
+      onChange(r);
+    }
+  };
   const workshop = getPref("workshopName", "");
 
   const persist = (cl: Record<string, CheckValue>, n: string) => {
     if (!report) return;
-    const r = { ...report, purchase: { checklist: cl, notes: n } };
+    const r = { ...report, purchase: { checklist: cl, notes: n, body } };
     saveReport(r);
     onChange(r);
   };
 
   if (!report || !p)
     return (
-      <Card icon="deal" title="فحص البيع والشراء" fr="Contrôle avant achat / vente">
-        <p style={{ marginTop: 0 }}>
-          <Bi
-            ar="تقرير كامل قبل شراء أو بيع سيارة: الحالة العامة، الكيلومتراج الحقيقي، العمر الباقي للمحرك تقديريًا، ونسبة النصح بالشراء."
-            fr="Rapport complet avant achat ou vente : état général, kilométrage réel, durée de vie moteur estimée et recommandation d'achat."
-          />
-        </p>
-        <Btn icon="scan" kind="primary" big ar="ابدأ فحص ما قبل الشراء" fr="Lancer le contrôle avant achat" disabled={!canRun || busy} onClick={onRun} />
-        {!canRun && (
-          <p className="muted">
-            <Bi ar="اتصل بالسيارة أولًا من تبويب «الفحص»." fr="Connectez d'abord le véhicule (onglet Diagnostic)." />
+      <div>
+        <Card icon="deal" title="فحص البيع والشراء" fr="Contrôle avant achat / vente">
+          <p style={{ marginTop: 0 }}>
+            <Bi
+              ar="تقرير كامل قبل شراء أو بيع سيارة: الحالة العامة، الكيلومتراج الحقيقي، العمر الباقي للمحرك تقديريًا، ونسبة النصح بالشراء."
+              fr="Rapport complet avant achat ou vente : état général, kilométrage réel, durée de vie moteur estimée et recommandation d'achat."
+            />
           </p>
-        )}
-      </Card>
+          <Btn icon="scan" kind="primary" big ar="ابدأ فحص ما قبل الشراء" fr="Lancer le contrôle avant achat" disabled={!canRun || busy} onClick={onRun} />
+          {!canRun && (
+            <p className="muted">
+              <Bi ar="اتصل بالسيارة أولًا من تبويب «الفحص». يمكنك ملء حالة الهيكل الآن دون اتصال." fr="Connectez d'abord le véhicule. La carrosserie peut être remplie sans connexion." />
+            </p>
+          )}
+        </Card>
+        <BodyCheck map={body} onChange={changeBody} apiKey={apiKey} />
+      </div>
     );
 
   const car = [report.scan.vehicle.label, report.full?.make, p.year].filter(Boolean).join(" ");
@@ -131,6 +154,8 @@ export function PurchaseView({ report, canRun, busy, onRun, onChange }: { report
           )}
         </Card>
       </div>
+
+      <BodyCheck map={body} onChange={changeBody} apiKey={apiKey} />
 
       <Card icon="list" title="تقييم الأقسام" fr="Évaluation par partie">
         <div className="systems">

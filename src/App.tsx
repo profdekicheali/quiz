@@ -343,6 +343,7 @@ export default function App() {
               canRun={!!elm}
               busy={busy}
               onRun={() => runDiagnosis("purchase", true)}
+              apiKey={apiKey}
               onChange={(r) => {
                 setReport(r);
                 setHistory(loadReports());

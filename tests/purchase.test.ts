@@ -34,6 +34,15 @@ describe("buy / sell report", () => {
     expect(bad.engineLife.expectedKm).toBeLessThan(good.engineLife.expectedKm);
   }, 20000);
 
+  it("body damage lowers the recommendation and flags an accident", async () => {
+    const r = await report("healthy");
+    const clean = analyzePurchase(r, { checklist: {}, body: {} });
+    const hit = analyzePurchase(r, { checklist: {}, body: { roof: "putty", door_fl: "replaced", hood: "repainted" } });
+    expect(hit.recommendation).toBeLessThan(clean.recommendation - 15);
+    expect(hit.negatives.some((n) => n.fr.includes("accident"))).toBe(true);
+    expect(hit.scores.find((s) => s.id === "body")!.score).toBeLessThan(60);
+  }, 20000);
+
   it("needed repairs give a negotiation total", async () => {
     const r = await report("hdi_rail");
     const p = analyzePurchase(r, { checklist: {} });

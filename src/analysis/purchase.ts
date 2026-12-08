@@ -5,6 +5,7 @@
  */
 import type { SavedReport } from "../storage";
 import { CAUSE_FR } from "../i18n/fr";
+import { summarizeBody, type BodyMap } from "./body";
 
 export type CheckValue = "good" | "fair" | "bad" | "unknown";
 
@@ -25,6 +26,7 @@ export const CHECKLIST: { id: string; ar: string; fr: string; engine?: number }[
 export interface PurchaseInput {
   checklist: Record<string, CheckValue>;
   notes?: string;
+  body?: BodyMap;
 }
 
 export interface PurchaseResult {
@@ -141,6 +143,21 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
   if (remainingKm !== null && usedPct !== null && usedPct < 50) positives.push({ ar: `المحرك في النصف الأول من عمره تقديريًا (${usedPct}%)`, fr: `Moteur dans la première moitié de sa vie (≈${usedPct} %)` });
   if (usedPct !== null && usedPct >= 80) negatives.push({ ar: `المحرك استهلك حوالي ${usedPct}% من عمره التقديري`, fr: `Moteur ≈${usedPct} % de sa durée de vie estimée` });
 
+  // ---- body / paint ----
+  const body = summarizeBody(input.body ?? {});
+  const bodyMarked = body.lines.length > 0;
+  if (bodyMarked) {
+    const b = scores.find((x) => x.id === "body")!;
+    b.score = clamp(Math.min(b.score, 100 - body.penalty * 3));
+    if (body.accident) negatives.push({ ar: "علامات حادث قوي في الهيكل (قطع هيكلية معجونة أو مبدّلة)", fr: "Signes d'accident important (structure mastiquée / remplacée)" });
+    const c = body.counts;
+    const parts = [c.repainted && `${c.repainted} مبنترة`, c.putty && `${c.putty} معجون`, c.replaced && `${c.replaced} مبدّلة`, c.dent && `${c.dent} مضروبة`, c.scratch && `${c.scratch} مخدوشة`].filter(Boolean);
+    const partsFr = [c.repainted && `${c.repainted} repeinte(s)`, c.putty && `${c.putty} mastic`, c.replaced && `${c.replaced} remplacée(s)`, c.dent && `${c.dent} bosse(s)`, c.scratch && `${c.scratch} rayure(s)`].filter(Boolean);
+    negatives.push({ ar: `الهيكل: ${parts.join("، ")}`, fr: `Carrosserie : ${partsFr.join(", ")}` });
+  } else if (input.body && Object.keys(input.body).length) {
+    positives.push({ ar: "الهيكل أصلي بدون بنتورة", fr: "Carrosserie d'origine" });
+  }
+
   // ---- recommendation ----
   let rec = 100 - (100 - result.healthScore) * 0.5;
   rec -= { rolled_back: 35, suspicious: 15, insufficient: 5, consistent: 0 }[mileage?.status ?? "insufficient"];
@@ -149,6 +166,7 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
   rec -= { stop: 25, caution: 10, safe: 0 }[result.verdict.level];
   for (const c of CHECKLIST) rec -= ck[c.id] === "bad" ? 6 : ck[c.id] === "fair" ? 2 : 0;
   if (ageYears !== null && ageYears > 15) rec -= 5;
+  rec -= body.penalty;
   const recommendation = clamp(Math.round(rec));
   const verdict: PurchaseResult["verdict"] =
     recommendation >= 75

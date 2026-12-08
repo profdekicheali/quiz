@@ -371,3 +371,21 @@ table.modules tr.has-dtc td:first-child { box-shadow: inset -4px 0 0 var(--bad);
 @media print { .seg-b:not(.on) { display: none; } .seg { border: none; } }
 
 .km-row b, .kpi b { unicode-bidi: isolate; direction: ltr; display: inline-block; }
+
+/* ---------- body / paint ---------- */
+.body-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; align-items: start; }
+.body-wrap { background: var(--card-2); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
+.body-svg { width: 100%; height: auto; display: block; max-width: 260px; margin: 0 auto; }
+.body-panel { fill: var(--card); stroke: var(--muted); stroke-width: 1.4; transition: fill 0.15s; }
+.body-panel.tappable { cursor: pointer; }
+.body-panel.tappable:hover { stroke: var(--accent); stroke-width: 2.2; }
+.body-panel.marked { stroke: var(--text); stroke-width: 1.8; }
+.body-glass { fill: color-mix(in srgb, var(--data) 18%, var(--card)); stroke: var(--muted); stroke-width: 1; pointer-events: none; }
+.body-wheel { fill: var(--text); opacity: 0.75; }
+.body-mirror { fill: var(--muted); }
+.body-label { font: 700 13px "Cairo", sans-serif; fill: #fff; paint-order: stroke; stroke: rgb(0 0 0 / 0.45); stroke-width: 3px; pointer-events: none; }
+.body-dir { font: 600 8px "Cairo", sans-serif; fill: var(--muted); }
+.swatch { display: inline-grid; place-items: center; width: 20px; height: 20px; font-size: 11px; font-weight: 700; color: #fff; border-radius: 5px; border: 1px solid var(--line); margin-inline-end: 6px; vertical-align: middle; flex-shrink: 0; }
+.legend .chip { display: inline-flex; align-items: center; }
+@media (max-width: 760px) { .body-grid { grid-template-columns: 1fr; } }
+@media print { .body-grid { grid-template-columns: 1fr 220px; } }
