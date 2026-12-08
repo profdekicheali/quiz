@@ -48,5 +48,6 @@ src/agent/      المهندس الذكي (Claude + أدوات) وربطه با�
 src/session.ts  التشخيص الشامل وجمع النتائج
 src/workshop.ts ذاكرة الورشة
 src/ui/         الواجهات
-docs/DESIGN.md  وثيقة التصميم
+design/DESIGN.md وثيقة التصميم
+docs/           نسخة الموقع المنشورة (تُبنى بـ npm run build:pages)
 ```

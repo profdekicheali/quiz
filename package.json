@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:pages": "tsc --noEmit && vite build --outDir docs --emptyOutDir && touch docs/.nojekyll"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
