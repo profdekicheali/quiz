@@ -13,6 +13,7 @@ export interface SavedReport {
   factory?: FactoryFinding[];
   ai?: string;
   agentDiagnosis?: Diagnosis;
+  purchase?: { checklist: Record<string, "good" | "fair" | "bad" | "unknown">; notes?: string; buyer?: string };
 }
 
 const KEY = "obd.reports.v1";

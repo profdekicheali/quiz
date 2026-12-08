@@ -1,0 +1,169 @@
+/**
+ * Pre-purchase inspection ("buy / sell" report): overall condition, real mileage, estimated remaining
+ * engine life and a buy recommendation, from the full diagnosis plus the mechanic's visual checklist.
+ * All figures are estimates and are presented as such.
+ */
+import type { SavedReport } from "../storage";
+import { CAUSE_FR } from "../i18n/fr";
+
+export type CheckValue = "good" | "fair" | "bad" | "unknown";
+
+export const CHECKLIST: { id: string; ar: string; fr: string; engine?: number }[] = [
+  { id: "body", ar: "الهيكل والصدمات (آثار حادث، طلاء)", fr: "Carrosserie (accident, peinture)" },
+  { id: "rust", ar: "الصدأ (الأرضية، الأبواب، الشاصي)", fr: "Rouille (plancher, portes, châssis)" },
+  { id: "leaks", ar: "تسريبات زيت أو ماء أو مازوت", fr: "Fuites d'huile, d'eau ou de gasoil", engine: 0.9 },
+  { id: "smoke", ar: "الدخان عند التشغيل والتسارع", fr: "Fumée au démarrage et à l'accélération", engine: 0.8 },
+  { id: "noise", ar: "صوت المحرك (طقطقة، صفير، رجفة)", fr: "Bruit moteur (claquement, sifflement, vibrations)", engine: 0.75 },
+  { id: "oil", ar: "حالة الزيت (لون، مستوى، مايونيز تحت الغطاء)", fr: "État de l'huile (couleur, niveau, mayonnaise)", engine: 0.8 },
+  { id: "gearbox", ar: "ناقل الحركة والكلتش", fr: "Boîte de vitesses et embrayage" },
+  { id: "suspension", ar: "التعليق والتوجيه والفرامل", fr: "Suspension, direction et freins" },
+  { id: "tyres", ar: "الإطارات", fr: "Pneus" },
+  { id: "electric", ar: "المكيف والكهرباء والزجاج", fr: "Climatisation, électricité, vitres" },
+  { id: "interior", ar: "الداخل والمقاعد (تآكل يدل على كيلومتراج)", fr: "Intérieur et sièges (usure révélatrice du km)" },
+];
+
+export interface PurchaseInput {
+  checklist: Record<string, CheckValue>;
+  notes?: string;
+}
+
+export interface PurchaseResult {
+  recommendation: number;
+  verdict: { level: "buy" | "negotiate" | "avoid"; ar: string; fr: string };
+  realKm: number | null;
+  displayedKm: number | null;
+  mileageTrust: { level: "ok" | "warn" | "bad" | "unknown"; ar: string; fr: string };
+  year: number | null;
+  ageYears: number | null;
+  kmPerYear: number | null;
+  engineLife: { baseKm: number; expectedKm: number; remainingKm: number | null; usedPct: number | null; factors: { ar: string; fr: string; k: number }[] };
+  scores: { id: string; ar: string; fr: string; score: number }[];
+  positives: { ar: string; fr: string }[];
+  negatives: { ar: string; fr: string }[];
+  repairs: { ar: string; fr: string; cost: [number, number] }[];
+  repairTotal: [number, number];
+}
+
+const clamp = (v: number, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+const has = (codes: string[], re: RegExp) => codes.some((c) => re.test(c));
+
+export function analyzePurchase(rep: SavedReport, input: PurchaseInput): PurchaseResult {
+  const { scan, result, full, mileage, factory } = rep;
+  const codes = result.dtcs.map((d) => d.code);
+  const prob = (id: string) => result.causes.find((c) => c.id === id)?.probability ?? 0;
+  const ck = input.checklist;
+  const positives: PurchaseResult["positives"] = [];
+  const negatives: PurchaseResult["negatives"] = [];
+
+  // ---- mileage ----
+  const displayedKm = mileage?.displayedKm ?? null;
+  const realKm = mileage?.estimatedRealKm ?? displayedKm;
+  const year = full?.year ?? null;
+  const now = new Date(scan.date).getFullYear();
+  const ageYears = year ? Math.max(0.5, now - year + 0.5) : null;
+  const kmPerYear = realKm && ageYears ? Math.round(realKm / ageYears) : null;
+  let mileageTrust: PurchaseResult["mileageTrust"];
+  switch (mileage?.status) {
+    case "rolled_back":
+      mileageTrust = { level: "bad", ar: "العداد مُرجَع", fr: "Compteur trafiqué" };
+      negatives.push({ ar: `العداد مُرجَع: المعروض ${fmtAr(displayedKm)} والحقيقي حوالي ${fmtAr(realKm)}`, fr: `Compteur trafiqué : affiché ${fmt(displayedKm)}, réel ≈ ${fmt(realKm)}` });
+      break;
+    case "suspicious":
+      mileageTrust = { level: "warn", ar: "الكيلومتراج مشبوه", fr: "Kilométrage suspect" };
+      negatives.push({ ar: "الكيلومتراج غير متسق بين العقول", fr: "Kilométrage incohérent entre calculateurs" });
+      break;
+    case "consistent":
+      mileageTrust = { level: "ok", ar: "الكيلومتراج متسق", fr: "Kilométrage cohérent" };
+      positives.push({ ar: "الكيلومتراج متطابق في كل العقول", fr: "Kilométrage cohérent dans tous les calculateurs" });
+      break;
+    default:
+      mileageTrust = { level: "unknown", ar: "لم يُتحقق منه", fr: "Non vérifié" };
+  }
+  if (kmPerYear !== null && ageYears !== null && ageYears > 4 && kmPerYear < 6000 && mileage?.status !== "consistent") {
+    negatives.push({ ar: `معدل منخفض جدًا (${fmtAr(kmPerYear)}/سنة) لسيارة عمرها ${Math.round(ageYears)} سنة: تحقق من تآكل المقود والدواسات والمقاعد`, fr: `Moyenne très basse (${fmt(kmPerYear)}/an) : vérifiez l'usure volant, pédales, sièges` });
+  }
+
+  // ---- engine life (generic, hypothetical) ----
+  const disp = scan.vehicle.displacementL;
+  const baseKm = scan.vehicle.fuel === "diesel" ? 400000 : disp < 1.4 ? 250000 : 300000;
+  const factors: PurchaseResult["engineLife"]["factors"] = [];
+  const f = (cond: boolean, k: number, ar: string, fr: string) => cond && factors.push({ ar, fr, k });
+  f(prob("low_compression") > 0.3, 0.6, "علامات ضغط أسطوانات منخفض", "Signes de compression faible");
+  f(has(codes, /^P0524|^P0520/), 0.5, "ضغط زيت منخفض", "Pression d'huile basse");
+  f(has(codes, /^P001[6-9]/) || prob("timing_chain") > 0.3, 0.85, "انحراف التوقيت / سلسلة", "Calage / chaîne de distribution");
+  f(has(codes, /^P0217/) || result.findings.some((x) => x.status === "bad" && /حرارة/.test(x.title)), 0.75, "ارتفاع حرارة المحرك", "Surchauffe moteur");
+  f(scan.symptoms.includes("blue_smoke"), 0.7, "دخان أزرق (حرق زيت)", "Fumée bleue (consommation d'huile)");
+  f(scan.symptoms.includes("white_smoke"), 0.8, "دخان أبيض كثيف", "Fumée blanche épaisse");
+  f(prob("injector_leakoff") > 0.3, 0.95, "بخاخات تسرّب", "Injecteurs qui fuient");
+  f(prob("turbo_worn") > 0.3, 0.95, "تيربو متآكل", "Turbo usé");
+  for (const c of CHECKLIST) if (c.engine && ck[c.id] === "bad") factors.push({ ar: c.ar, fr: c.fr, k: c.engine });
+  for (const c of CHECKLIST) if (c.engine && ck[c.id] === "fair") factors.push({ ar: c.ar + " (متوسط)", fr: c.fr + " (moyen)", k: 1 - (1 - c.engine) / 2 });
+  const expectedKm = Math.round(factors.reduce((a, x) => a * x.k, baseKm) / 1000) * 1000;
+  const remainingKm = realKm !== null ? Math.max(0, expectedKm - realKm) : null;
+  const usedPct = realKm !== null ? clamp(Math.round((realKm / expectedKm) * 100)) : null;
+
+  // ---- category scores ----
+  const sys = (s: string) => result.systemScores.find((x) => x.system === s)?.score ?? 100;
+  const checkScore = (ids: string[]) => {
+    const vals = ids.map((i) => ck[i]).filter((v) => v && v !== "unknown");
+    if (!vals.length) return null;
+    return Math.round(vals.reduce((a, v) => a + (v === "good" ? 100 : v === "fair" ? 60 : 20), 0) / vals.length);
+  };
+  const engineScore = Math.round(Math.min(sys("fuel"), sys("ignition"), sys("air"), sys("timing"), sys("cooling")) * 0.6 + (usedPct !== null ? 100 - usedPct : 70) * 0.4);
+  const scores: PurchaseResult["scores"] = [
+    { id: "engine", ar: "المحرك", fr: "Moteur", score: clamp(Math.round(engineScore * (factors.length ? Math.min(...factors.map((x) => x.k)) * 0.5 + 0.5 : 1))) },
+    { id: "gearbox", ar: "ناقل الحركة", fr: "Boîte de vitesses", score: Math.round((sys("transmission") + (checkScore(["gearbox"]) ?? sys("transmission"))) / 2) },
+    { id: "electric", ar: "الكهرباء والعقول", fr: "Électricité et calculateurs", score: Math.round((Math.min(sys("electrical"), sys("network"), sys("sensors")) + (checkScore(["electric"]) ?? 100)) / 2) },
+    { id: "emissions", ar: "العادم والانبعاثات", fr: "Échappement / dépollution", score: sys("emissions") },
+    { id: "body", ar: "الهيكل والشاصي", fr: "Carrosserie et châssis", score: checkScore(["body", "rust", "suspension", "tyres"]) ?? sys("chassis") },
+    { id: "interior", ar: "الداخل", fr: "Intérieur", score: checkScore(["interior"]) ?? 80 },
+  ];
+
+  // ---- repairs needed ----
+  const repairs = result.causes
+    .filter((c) => c.probability >= 0.35)
+    .slice(0, 5)
+    .map((c) => ({ ar: c.name, fr: CAUSE_FR[c.id] ?? "", cost: c.cost }));
+  const repairTotal: [number, number] = [repairs.reduce((a, r) => a + r.cost[0], 0), repairs.reduce((a, r) => a + r.cost[1], 0)];
+
+  // ---- positives / negatives from the scan ----
+  if (!result.dtcs.length) positives.push({ ar: "لا توجد أكواد أعطال في أي عقل", fr: "Aucun code défaut dans les calculateurs" });
+  for (const d of result.dtcs.filter((x) => x.severity === "critical" || x.severity === "high").slice(0, 4)) negatives.push({ ar: `${d.code}: ${d.desc}`, fr: d.code });
+  for (const x of factory ?? []) {
+    if (x.status === "bad") negatives.push({ ar: x.title, fr: /هيكل/.test(x.title) ? "Calculateur d'une autre voiture" : /EGR/.test(x.title) ? "EGR désactivée" : /DPF/.test(x.title) ? "FAP supprimé" : "Non conforme usine" });
+  }
+  if (factory?.length && !factory.some((x) => x.status === "bad")) positives.push({ ar: "العقول أصلية ومطابقة لرقم الهيكل", fr: "Calculateurs d'origine, VIN conforme" });
+  if (result.verdict.level === "safe" && result.healthScore >= 85) positives.push({ ar: `صحة ميكانيكية جيدة (${result.healthScore}/100)`, fr: `Bon état mécanique (${result.healthScore}/100)` });
+  for (const c of CHECKLIST) {
+    if (ck[c.id] === "bad") negatives.push({ ar: c.ar, fr: c.fr });
+    else if (ck[c.id] === "good" && ["body", "rust", "leaks", "noise", "gearbox"].includes(c.id)) positives.push({ ar: c.ar + ": جيد", fr: c.fr + " : bon" });
+  }
+  if (remainingKm !== null && usedPct !== null && usedPct < 50) positives.push({ ar: `المحرك في النصف الأول من عمره تقديريًا (${usedPct}%)`, fr: `Moteur dans la première moitié de sa vie (≈${usedPct} %)` });
+  if (usedPct !== null && usedPct >= 80) negatives.push({ ar: `المحرك استهلك حوالي ${usedPct}% من عمره التقديري`, fr: `Moteur ≈${usedPct} % de sa durée de vie estimée` });
+
+  // ---- recommendation ----
+  let rec = 100 - (100 - result.healthScore) * 0.5;
+  rec -= { rolled_back: 35, suspicious: 15, insufficient: 5, consistent: 0 }[mileage?.status ?? "insufficient"];
+  for (const x of factory ?? []) if (x.status === "bad") rec -= /هيكل/.test(x.title) ? 15 : 10;
+  if (usedPct !== null) rec -= usedPct >= 80 ? 20 : usedPct >= 60 ? 10 : 0;
+  rec -= { stop: 25, caution: 10, safe: 0 }[result.verdict.level];
+  for (const c of CHECKLIST) rec -= ck[c.id] === "bad" ? 6 : ck[c.id] === "fair" ? 2 : 0;
+  if (ageYears !== null && ageYears > 15) rec -= 5;
+  const recommendation = clamp(Math.round(rec));
+  const verdict: PurchaseResult["verdict"] =
+    recommendation >= 75
+      ? { level: "buy", ar: "أنصح بالشراء", fr: "Achat conseillé" }
+      : recommendation >= 50
+        ? { level: "negotiate", ar: "اشترِ بعد التفاوض أو الإصلاح", fr: "Acheter après négociation / réparation" }
+        : { level: "avoid", ar: "لا أنصح بالشراء", fr: "Achat déconseillé" };
+
+  return { recommendation, verdict, realKm, displayedKm, mileageTrust, year, ageYears, kmPerYear, engineLife: { baseKm, expectedKm, remainingKm, usedPct, factors }, scores, positives, negatives, repairs, repairTotal };
+}
+
+function fmt(n: number | null | undefined) {
+  return n == null ? "—" : n.toLocaleString("fr-FR") + " km";
+}
+
+function fmtAr(n: number | null | undefined) {
+  return n == null ? "—" : n.toLocaleString("fr-FR") + " كم";
+}

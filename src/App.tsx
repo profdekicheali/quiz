@@ -9,6 +9,7 @@ import { Report } from "./ui/Report";
 import { LiveView } from "./ui/LiveView";
 import { AgentChat } from "./ui/AgentChat";
 import { WorkshopView } from "./ui/WorkshopView";
+import { PurchaseView } from "./ui/PurchaseView";
 import { DialogView, type Dialog } from "./ui/Modals";
 import { Bi, Btn, Card, Ico } from "./ui/kit";
 import { createHost } from "./agent/host";
@@ -16,10 +17,11 @@ import type { Answer } from "./agent/agent";
 import { diagnose } from "./session";
 import { getPref, loadReports, deleteReport, setPref, type SavedReport } from "./storage";
 
-type Tab = "scan" | "agent" | "report" | "live" | "workshop" | "settings";
+type Tab = "scan" | "purchase" | "agent" | "report" | "live" | "workshop" | "settings";
 
 const TABS: [Tab, string, string][] = [
   ["scan", "الفحص", "scan"],
+  ["purchase", "بيع وشراء", "deal"],
   ["agent", "المهندس الذكي", "ai"],
   ["report", "التقرير", "report"],
   ["live", "القيم الحية", "live"],
@@ -130,7 +132,7 @@ export default function App() {
     setStatus({ ar: "غير متصل", fr: "Non connecté" });
   }
 
-  async function runDiagnosis() {
+  async function runDiagnosis(after: Tab = "report", forceDeep = false) {
     if (!elm) return;
     setBusy(true);
     setError("");
@@ -138,7 +140,7 @@ export default function App() {
     try {
       const rep = await diagnose(elm, {
         modules: fullModules ? "full" : "quick",
-        deep,
+        deep: deep || forceDeep,
         symptoms,
         vehicle: live.current.vehicle,
         sim,
@@ -148,7 +150,7 @@ export default function App() {
       });
       setReport(rep);
       setHistory(loadReports());
-      setTab("report");
+      setTab(after);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -315,7 +317,7 @@ export default function App() {
 
               <Card step={4} title="التشخيص" className="span2">
                 <div className="row wrap">
-                  <Btn icon="scan" kind="primary" big ar="تشخيص شامل: كل العقول + المحرك" disabled={!elm || busy} onClick={runDiagnosis} />
+                  <Btn icon="scan" kind="primary" big ar="تشخيص شامل: كل العقول + المحرك" disabled={!elm || busy} onClick={() => runDiagnosis()} />
                   <Btn icon="ai" kind="alt" big ar="اسأل المهندس الذكي" disabled={!elm || busy} onClick={() => setTab("agent")} />
                   {busy && progress && <Btn icon="stop" ar="إيقاف" fr="Arrêter" onClick={() => (cancel.current = true)} />}
                 </div>
@@ -334,6 +336,19 @@ export default function App() {
             </div>
           )}
 
+          {tab === "purchase" && (
+            <PurchaseView
+              key={report?.id ?? "none"}
+              report={report}
+              canRun={!!elm}
+              busy={busy}
+              onRun={() => runDiagnosis("purchase", true)}
+              onChange={(r) => {
+                setReport(r);
+                setHistory(loadReports());
+              }}
+            />
+          )}
           {tab === "agent" && <AgentChat apiKey={apiKey} host={host} connected={!!elm} />}
           {tab === "report" && report && <Report key={report.id} report={report} apiKey={apiKey} />}
           {tab === "live" && <LiveView elm={elm} sim={sim} />}
@@ -366,6 +381,12 @@ export default function App() {
                     fr="Clé stockée sur cet appareil uniquement. L'ingénieur IA envoie les données et photos à Anthropic. L'analyse locale fonctionne hors ligne."
                   />
                 </p>
+              </Card>
+              <Card icon="workshop" title="اسم الورشة" fr="Nom de l'atelier">
+                <label className="field">
+                  <Bi ar="يظهر في تقارير البيع والشراء المطبوعة" fr="Affiché sur les rapports imprimés" />
+                  <input defaultValue={getPref("workshopName", "")} onChange={(e) => setPref("workshopName", e.target.value)} placeholder="Garage …" />
+                </label>
               </Card>
               <Card icon="settings" title="المظهر" fr="Apparence">
                 <div className="row wrap">

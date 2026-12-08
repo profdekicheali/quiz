@@ -309,7 +309,7 @@ table.modules tr.has-dtc td:first-child { box-shadow: inset -4px 0 0 var(--bad);
   .topbar .pill.car { display: none; }
   .logo-mark.mobile-logo { width: 34px; height: 34px; border-radius: 10px; }
   .content { padding: 14px 12px 96px; }
-  .bottom-nav { display: grid; grid-template-columns: repeat(6, 1fr); position: fixed; bottom: 0; inset-inline: 0; z-index: 20; background: var(--card); border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
+  .bottom-nav { display: grid; grid-template-columns: repeat(7, 1fr); position: fixed; bottom: 0; inset-inline: 0; z-index: 20; background: var(--card); border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
   .bottom-nav .tab { flex-direction: column; gap: 2px; padding: 6px 2px; font-size: 0.68rem; justify-content: center; text-align: center; }
   .bottom-nav .tab .bi .fr { display: none; }
   .grid2, .grid3 { grid-template-columns: 1fr; }
@@ -343,3 +343,31 @@ table.modules tr.has-dtc td:first-child { box-shadow: inset -4px 0 0 var(--bad);
   body { background: #fff; color: #000; }
   .card, .hero, .cause { break-inside: avoid; box-shadow: none; }
 }
+
+/* ---------- buy / sell ---------- */
+.hero.buy-buy::before { background: var(--ok); }
+.hero.buy-negotiate::before { background: var(--warn); }
+.hero.buy-avoid::before { background: var(--bad); }
+.hero.buy-buy h2 { color: var(--ok); } .hero.buy-negotiate h2 { color: var(--warn); } .hero.buy-avoid h2 { color: var(--bad); }
+.ring { width: 150px; }
+.life-bar { height: 16px; border-radius: 8px; background: var(--ok-soft); overflow: hidden; border: 1px solid var(--line); }
+.life-bar div { height: 100%; background: linear-gradient(90deg, var(--warn), var(--bad)); }
+.bad-box { background: var(--bad-soft) !important; color: var(--bad); border-color: transparent !important; }
+.pn { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.pn li { display: flex; gap: 8px; align-items: flex-start; }
+.pn.pos li::before { content: "✓"; color: var(--ok); font-weight: 700; }
+.pn.neg li::before { content: "✕"; color: var(--bad); font-weight: 700; }
+.checklist { display: flex; flex-direction: column; }
+.ck-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.ck-row:first-child { border-top: none; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex-shrink: 0; }
+.seg-b { border: none; background: var(--card-2); padding: 6px 12px; cursor: pointer; min-width: 64px; border-inline-start: 1px solid var(--line); }
+.seg-b:first-child { border-inline-start: none; }
+.seg-b.good.on { background: var(--ok); color: #fff; }
+.seg-b.fair.on { background: var(--warn); color: #fff; }
+.seg-b.bad.on { background: var(--bad); color: #fff; }
+.seg-b.on .bi .fr { color: inherit; opacity: 0.85; }
+@media (max-width: 560px) { .ck-row .seg { width: 100%; } .seg-b { flex: 1; } }
+@media print { .seg-b:not(.on) { display: none; } .seg { border: none; } }
+
+.km-row b, .kpi b { unicode-bidi: isolate; direction: ltr; display: inline-block; }

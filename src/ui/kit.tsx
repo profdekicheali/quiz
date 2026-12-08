@@ -86,6 +86,7 @@ const PATHS: Record<string, ReactNode> = {
   ),
   usb: <path {...S} d="M12 2v14M8 6l4-4 4 4M7 11v2a5 5 0 0 0 10 0v-2M12 18v4" />,
   bluetooth: <path {...S} d="m7 7 10 10-5 5V2l5 5L7 17" />,
+  deal: <path {...S} d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01" />,
 };
 
 export function Ico({ name, size = 20 }: { name: keyof typeof PATHS | string; size?: number }) {
