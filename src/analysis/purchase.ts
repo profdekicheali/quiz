@@ -112,6 +112,8 @@ export interface Consumption {
   coolant?: "none" | "some" | "often";
   /** owner-declared mixed fuel consumption, L/100 km */
   fuelL100?: number;
+  /** measured by the scanner during a road test */
+  measured?: { l100: number; km: number; liters: number; seconds: number };
 }
 
 export interface ConsumptionVerdict {
@@ -148,7 +150,7 @@ export interface PurchaseResult {
   consumption: {
     oil: ConsumptionVerdict;
     coolant: ConsumptionVerdict;
-    fuel: ConsumptionVerdict & { declared?: number; expected: number; idleLh: number | null; idleExpected: number };
+    fuel: ConsumptionVerdict & { declared?: number; measured?: number; expected: number; idleLh: number | null; idleExpected: number };
   };
 }
 
@@ -220,6 +222,18 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
       consPenalty += 5;
     } else oil = { level: "ok", ar: `استهلاك الزيت طبيعي (${v} لتر/1000 كم)`, fr: `Consommation d'huile normale (${v} L/1000 km)` };
   }
+  const oilCodes = codes.filter((c) => /^P052[0-4]|^P250[AF]|^P0298|^P06D[DE]/.test(c));
+  if (oilCodes.length) {
+    const low = oilCodes.some((c) => /^P0524|^P250F/.test(c));
+    if (oil.level !== "bad")
+      oil = {
+        level: low ? "bad" : "warn",
+        ar: low ? `كمبيوتر السيارة سجّل نقص زيت أو ضغط زيت منخفض (${oilCodes.join("، ")})` : `أكواد متعلقة بالزيت (${oilCodes.join("، ")})`,
+        fr: low ? `Le calculateur a enregistré un manque d'huile (${oilCodes.join(", ")})` : `Codes liés à l'huile (${oilCodes.join(", ")})`,
+        detail: "افحص المستوى والتسريبات، واسأل صاحبها كم يضيف من الزيت.",
+      };
+    if (low) consPenalty += 8;
+  }
   let coolant: ConsumptionVerdict = { level: "unknown", ar: "لم يُسأل", fr: "Non renseigné" };
   if (cons.coolant === "often") {
     const gasket = scan.symptoms.includes("white_smoke") || ck.oil === "bad" || ck.coolant_state === "bad";
@@ -245,13 +259,19 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
     .map((x) => (x.v.fuelRate !== undefined ? x.v.fuelRate : !diesel && x.v.maf !== undefined ? (x.v.maf * 3600) / (14.7 * 745) : undefined))
     .filter((v): v is number => v !== undefined);
   const idleLh = rates.length ? Math.round((rates.reduce((a2, b2) => a2 + b2, 0) / rates.length) * 100) / 100 : null;
-  let fuel: PurchaseResult["consumption"]["fuel"] = { level: "unknown", ar: "لم يُقَس", fr: "Non mesuré", expected: expectedL100, idleLh, idleExpected, declared: cons.fuelL100 };
+  let fuel: PurchaseResult["consumption"]["fuel"] = { level: "unknown", ar: "لم يُقَس", fr: "Non mesuré", expected: expectedL100, idleLh, idleExpected, declared: cons.fuelL100, measured: cons.measured?.l100 };
   const fuelReasons = result.causes.filter((c) => ["injector_leak", "o2_upstream", "thermostat", "ect_sensor", "evap_purge", "injector_leakoff", "dpf_clogged", "maf_dirty"].includes(c.id) && c.probability > 0.3).map((c) => c.name);
   const ratioIdle = idleLh !== null ? idleLh / idleExpected : null;
-  const ratioDecl = cons.fuelL100 ? cons.fuelL100 / expectedL100 : null;
-  const worst = Math.max(ratioIdle ?? 0, ratioDecl ?? 0);
-  if (ratioIdle !== null || ratioDecl !== null) {
-    const parts = [ratioDecl !== null && `يقول صاحبها ${cons.fuelL100} ل/100 كم (المتوقع حوالي ${expectedL100})`, idleLh !== null && `المقاس في الخمول ${idleLh} ل/ساعة (المتوقع حوالي ${idleExpected})`].filter(Boolean).join("، ");
+  // a real road-test measurement beats the owner's word
+  const ratioMeas = cons.measured && cons.measured.km >= 1 ? cons.measured.l100 / expectedL100 : null;
+  const ratioDecl = ratioMeas === null && cons.fuelL100 ? cons.fuelL100 / expectedL100 : null;
+  const worst = Math.max(ratioIdle ?? 0, ratioDecl ?? 0, ratioMeas ?? 0);
+  if (ratioIdle !== null || ratioDecl !== null || ratioMeas !== null) {
+    const parts = [
+      ratioMeas !== null && `المقاس في تجربة الطريق ${cons.measured!.l100} ل/100 كم على ${cons.measured!.km} كم (المتوقع حوالي ${expectedL100})`,
+      ratioDecl !== null && `يقول صاحبها ${cons.fuelL100} ل/100 كم (المتوقع حوالي ${expectedL100})`,
+      idleLh !== null && `المقاس في الخمول ${idleLh} ل/ساعة (المتوقع حوالي ${idleExpected})`,
+    ].filter(Boolean).join("، ");
     const why = fuelReasons.length ? ` أسباب محتملة من الفحص: ${fuelReasons.join("، ")}.` : "";
     if (worst > 1.6) {
       fuel = { ...fuel, level: "bad", ar: "استهلاك وقود مرتفع جدًا", fr: "Consommation de carburant très élevée", detail: parts + "." + why };

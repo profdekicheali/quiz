@@ -480,3 +480,10 @@ table.modules tr.has-dtc td:first-child { box-shadow: inset -4px 0 0 var(--bad);
 .cons-v .muted { color: inherit; opacity: 0.85; margin-top: 4px; }
 @media (max-width: 760px) { .cons-grid { grid-template-columns: 1fr; } }
 @media print { .ck-sec { break-inside: avoid; } .ck-row.empty { display: none; } .ck-sec:not([open]) .checklist { display: block; } }
+.road-cons { margin-top: 14px; padding: 12px; border-radius: 12px; border: 1px dashed var(--accent); background: var(--accent-soft); }
+.road-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.road-grid div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.road-grid small { display: block; color: var(--muted); }
+.road-grid b { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.road-grid .hi b { color: var(--bad); }
+@media (max-width: 560px) { .road-grid { grid-template-columns: 1fr 1fr; } }

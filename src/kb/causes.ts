@@ -14,7 +14,8 @@ export type System =
   | "sensors"
   | "network"
   | "transmission"
-  | "chassis";
+  | "chassis"
+  | "lubrication";
 
 export const SYSTEM_NAMES: Record<System, string> = {
   fuel: "نظام الوقود",
@@ -28,6 +29,7 @@ export const SYSTEM_NAMES: Record<System, string> = {
   network: "شبكة الاتصال CAN",
   transmission: "ناقل الحركة",
   chassis: "الشاصي والفرامل",
+  lubrication: "التزييت (الزيت)",
 };
 
 export interface Cause {
@@ -166,6 +168,15 @@ export const CAUSES: Record<string, Cause> = Object.fromEntries(
       tests: ["قِس مقاومة السولينويد من الفيش.", "افحص الأسلاك عند فيش القير."] }),
     c({ id: "vss", name: "حساس سرعة السيارة VSS", system: "sensors", prior: 0.02, cost: [30, 150], difficulty: "سهل", diy: true,
       parts: ["حساس VSS"], tests: ["قارن سرعة OBD بعداد السرعة وبـ GPS.", "افحص الفيش."] }),
+    c({ id: "oil_level_low", name: "نقص مستوى الزيت (استهلاك أو تسريب)", system: "lubrication", prior: 0.06, cost: [10, 1500], difficulty: "متوسط", diy: true,
+      parts: ["huile moteur", "joints", "segments (si consommation)"],
+      tests: ["افحص مستوى الزيت بالعصا والمحرك بارد على أرض مستوية.", "ابحث عن تسريب تحت المحرك وحول غطاء الصمامات والكارتير وفلتر الزيت والتيربو.", "إذا لم يوجد تسريب: املأ للحد الأعلى وسجّل الكيلومتراج، ثم أعد القياس بعد 1000 كم.", "استهلاك كبير بدون تسريب: افحص الدخان الأزرق، البواجي، PCV، التيربو، واختبار الضغط."] }),
+    c({ id: "oil_sensor", name: "حساس ضغط أو مستوى أو حرارة الزيت", system: "lubrication", prior: 0.04, cost: [20, 120], difficulty: "سهل", diy: true,
+      parts: ["manocontact / capteur de pression d'huile", "capteur de niveau d'huile"],
+      tests: ["قِس ضغط الزيت الحقيقي بعداد ميكانيكي مكان الحساس (خمول ساخن وعند 2000 دورة).", "إذا كان الضغط الحقيقي طبيعيًا: الحساس أو أسلاكه هي السبب.", "افحص الفيش من الزيت والتأكسد."] }),
+    c({ id: "oil_pump", name: "ضعف مضخة الزيت أو انسداد المصفاة", system: "lubrication", prior: 0.02, cost: [150, 900], difficulty: "صعب", diy: false,
+      parts: ["pompe à huile", "crépine", "électrovanne de pompe à huile (pompe variable)"],
+      tests: ["أوقف المحرك فورًا إذا كانت لمبة الزيت تضيء والمحرك يعمل.", "قِس الضغط الحقيقي بعداد ميكانيكي.", "افحص الزيت: لزوجة خاطئة أو زيت محروق/متسخ يسد المصفاة.", "في المضخات المتغيرة: افحص صمام التحكم بالضغط وكهرباءه."] }),
     ...DIESEL_CAUSES,
   ].map((x) => [x.id, x]),
 );

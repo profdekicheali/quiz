@@ -99,6 +99,9 @@ const BY_CAUSE: Record<string, ReturnType<typeof P>> = {
   dpf_sensor: P("حساس فرق ضغط DPF", "Capteur de pression FAP", "sensor", "engine_top"),
   maf_diesel: P("حساس الهواء MAF", "Débitmètre d'air", "sensor", "air_box"),
   glow_plugs: P("شمعات التسخين", "Bougies de préchauffage", "plug", "engine_top"),
+  oil_level_low: P("الزيت (العصا، التسريبات)", "Huile (jauge, fuites)", "engine", "engine_bottom"),
+  oil_sensor: P("حساس ضغط/مستوى الزيت", "Capteur de pression / niveau d'huile", "sensor", "engine_block"),
+  oil_pump: P("مضخة الزيت والمصفاة", "Pompe à huile et crépine", "pump", "engine_bottom"),
 };
 
 export function partFor(causeId: string): PartInfo | null {

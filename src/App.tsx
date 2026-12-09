@@ -351,6 +351,8 @@ export default function App() {
               busy={busy}
               onRun={() => runDiagnosis("purchase", true)}
               apiKey={apiKey}
+              elm={elm}
+              sim={sim}
               onChange={(r) => {
                 setReport(r);
                 setHistory(loadReports());

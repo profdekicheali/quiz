@@ -49,8 +49,9 @@ function diesel(
   rnd: () => number,
   o: { railDefIdle?: number; railDefHigh?: number; boostDef?: number; egrOff?: boolean; egrStuck?: boolean; dpfIdle?: number; dpfHigh?: number; dpfFlat?: boolean; coolant?: number; volts?: number } = {},
 ): Partial<Record<LiveKey, number>> {
-  const high = phase === "high" || phase === "o2";
-  const rpm = (high ? 2500 : 820) + noise(rnd, 10);
+  const drive = phase === "drive";
+  const high = phase === "high" || phase === "o2" || drive;
+  const rpm = (drive ? 2100 : high ? 2500 : 820) + noise(rnd, 10);
   const railCmd = high ? 820 : 290;
   const railAct = railCmd * (1 - (high ? o.railDefHigh ?? 0 : o.railDefIdle ?? 0)) + noise(rnd, 6);
   const boostCmd = high ? 175 : 102;
@@ -60,8 +61,8 @@ function diesel(
   const dpf = o.dpfFlat ? 0 : (high ? o.dpfHigh ?? 3.2 : o.dpfIdle ?? 0.6) + noise(rnd, 0.1);
   return {
     rpm,
-    speed: 0,
-    load: high ? 32 : 18,
+    speed: drive ? 85 + noise(rnd, 3) : 0,
+    load: drive ? 45 : high ? 32 : 18,
     throttle: high ? 22 : 0,
     coolant: o.coolant ?? 88,
     iat: 32,
@@ -75,7 +76,7 @@ function diesel(
     egrCmd,
     egrError,
     dpfDelta: dpf,
-    fuelRate: high ? 2.6 + noise(rnd, 0.1) : 0.72 + noise(rnd, 0.03),
+    fuelRate: drive ? 4.6 + noise(rnd, 0.3) : high ? 2.6 + noise(rnd, 0.1) : 0.72 + noise(rnd, 0.03),
     moduleVoltage: (o.volts ?? 14.2) + noise(rnd, 0.05),
     runtime: 1500 + t / 1000,
     fuelLevel: 40,
@@ -89,12 +90,13 @@ const noise = (rnd: () => number, amp: number) => (rnd() - 0.5) * 2 * amp;
 const o2wave = (t: number, hz: number, lo = 0.1, hi = 0.85) => (Math.sin(t * 2 * Math.PI * hz) > 0 ? hi : lo);
 
 function base(phase: Phase, t: number, rnd: () => number, o: { trimIdle?: number; trimHigh?: number; mafScale?: number; rpmJitter?: number; coolant?: number; volts?: number; catRatio?: number; upHz?: number } = {}) {
-  const high = phase === "high" || phase === "o2";
-  const rpm = (high ? 2500 : 750) + noise(rnd, o.rpmJitter ?? 12);
+  const drive = phase === "drive";
+  const high = phase === "high" || phase === "o2" || drive;
+  const rpm = (drive ? 2300 : high ? 2500 : 750) + noise(rnd, o.rpmJitter ?? 12);
   const trim = high ? o.trimHigh ?? 0 : o.trimIdle ?? 0;
   const ltft = trim * 0.75;
   const stft = trim * 0.25 + noise(rnd, 2.5);
-  const map = high ? 36 : 31;
+  const map = drive ? 55 : high ? 36 : 31;
   const iat = 30;
   // true airflow from speed density with VE 0.8
   const rho = (map * 1000) / (287.05 * (iat + 273.15));
@@ -104,8 +106,8 @@ function base(phase: Phase, t: number, rnd: () => number, o: { trimIdle?: number
   const down = 0.65 + (up - 0.47) * cr + noise(rnd, 0.015);
   return {
     rpm,
-    speed: 0,
-    load: high ? 28 : 22 + noise(rnd, 1),
+    speed: drive ? 85 + noise(rnd, 3) : 0,
+    load: drive ? 45 : high ? 28 : 22 + noise(rnd, 1),
     throttle: high ? 14 : 3,
     coolant: o.coolant ?? 90,
     iat,

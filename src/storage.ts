@@ -31,7 +31,7 @@ export interface SavedReport {
     notes?: string;
     buyer?: string;
     body?: Record<string, "original" | "repainted" | "putty" | "replaced" | "dent" | "scratch">;
-    consumption?: { oilPer1000?: number; coolant?: "none" | "some" | "often"; fuelL100?: number };
+    consumption?: { oilPer1000?: number; coolant?: "none" | "some" | "often"; fuelL100?: number; measured?: { l100: number; km: number; liters: number; seconds: number } };
   };
 }
 

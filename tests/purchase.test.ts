@@ -80,6 +80,13 @@ describe("buy / sell report", () => {
     expect(p.negatives.some((n) => n.fr.includes("Amortisseurs"))).toBe(true);
   }, 20000);
 
+  it("a road-test measurement replaces the owner's figure", async () => {
+    const r = await report("hdi_rail");
+    const p = analyzePurchase(r, { checklist: {}, consumption: { fuelL100: 5, measured: { l100: 9.8, km: 6, liters: 0.59, seconds: 420 } } });
+    expect(p.consumption.fuel.level).toBe("bad");
+    expect(p.consumption.fuel.detail).toContain("تجربة الطريق");
+  }, 20000);
+
   it("needed repairs give a negotiation total", async () => {
     const r = await report("hdi_rail");
     const p = analyzePurchase(r, { checklist: {} });

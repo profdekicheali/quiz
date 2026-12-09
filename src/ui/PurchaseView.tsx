@@ -5,6 +5,9 @@ import { analyzePurchase, CHECK_SECTIONS, type CheckValue, type Consumption, typ
 import { Bi, Btn, Card, Ico } from "./kit";
 import { getPref, setPref, getClientDraft, setClientDraft, type ClientInfo } from "../storage";
 import { ClientCard } from "./ClientCard";
+import { RoadConsumption } from "./RoadConsumption";
+import type { Elm327 } from "../obd/elm327";
+import type { SimulatorTransport } from "../obd/simulator";
 import { PrintHeader } from "./PrintHeader";
 import { BodyCheck } from "./BodyDiagram";
 import type { BodyMap } from "../analysis/body";
@@ -25,7 +28,7 @@ function loadDraft(): BodyMap {
   }
 }
 
-export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey }: { report: SavedReport | null; canRun: boolean; busy: boolean; onRun: () => void; onChange: (r: SavedReport) => void; apiKey: string }) {
+export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey, elm, sim }: { report: SavedReport | null; canRun: boolean; busy: boolean; onRun: () => void; onChange: (r: SavedReport) => void; apiKey: string; elm?: Elm327 | null; sim?: SimulatorTransport | null }) {
   const [checklist, setChecklist] = useState<Record<string, CheckValue>>(report?.purchase?.checklist ?? {});
   const [consumption, setConsumption] = useState<Consumption>(report?.purchase?.consumption ?? {});
   const [notes, setNotes] = useState(report?.purchase?.notes ?? "");
@@ -269,8 +272,19 @@ export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey }: 
                 fr={`Attendu ≈ ${p.consumption.fuel.expected} L/100 km · ralenti ${p.consumption.fuel.idleLh ?? "—"} L/h (attendu ${p.consumption.fuel.idleExpected})`}
               />
             </div>
+            {consumption.measured && (
+              <div className="muted" style={{ fontSize: "0.82rem" }}>
+                <Bi
+                  ar={`المقاس في الطريق: ${consumption.measured.l100} ل/100 كم على ${consumption.measured.km} كم${consumption.measured.km < 1 ? " (مسافة قصيرة جدًا، لا تُحتسب: سُق 1 كم على الأقل)" : ""}`}
+                  fr={`Mesuré sur route : ${consumption.measured.l100} L/100 km sur ${consumption.measured.km} km${consumption.measured.km < 1 ? " (trop court, non pris en compte)" : ""}`}
+                />
+              </div>
+            )}
             <Verdict v={p.consumption.fuel} />
           </div>
+        </div>
+        <div className="noprint">
+          <RoadConsumption elm={elm ?? null} sim={sim ?? null} fuel={report.scan.vehicle.fuel} expected={p.consumption.fuel.expected} onDone={(m) => saveCons({ ...consumption, measured: m })} />
         </div>
       </Card>
 

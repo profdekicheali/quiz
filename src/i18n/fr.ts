@@ -59,6 +59,9 @@ export const CAUSE_FR: Record<string, string> = {
   dpf_sensor: "Capteur de pression différentielle FAP / durites",
   maf_diesel: "Débitmètre d'air",
   glow_plugs: "Bougies de préchauffage / boîtier de préchauffage",
+  oil_level_low: "Niveau d'huile bas (consommation ou fuite)",
+  oil_sensor: "Capteur de pression / niveau / température d'huile",
+  oil_pump: "Pompe à huile faible ou crépine bouchée",
 };
 
 export const SYSTEM_FR: Record<string, string> = {
@@ -73,6 +76,7 @@ export const SYSTEM_FR: Record<string, string> = {
   network: "Réseau CAN",
   transmission: "Boîte de vitesses",
   chassis: "Châssis / freinage",
+  lubrication: "Lubrification (huile)",
 };
 
 export const SYMPTOM_FR: Record<string, string> = {
@@ -175,6 +179,17 @@ const D: Record<string, string> = {
   P0506: "Régime de ralenti trop bas",
   P0507: "Régime de ralenti trop haut",
   P0520: "Circuit capteur de pression d'huile",
+  P0521: "Capteur de pression d'huile : performance",
+  P0522: "Capteur de pression d'huile : signal bas",
+  P0523: "Capteur de pression d'huile : signal haut",
+  P250A: "Circuit capteur de niveau d'huile",
+  P250F: "Niveau d'huile moteur trop bas",
+  P0196: "Capteur de température d'huile : performance",
+  P0197: "Capteur de température d'huile : signal bas",
+  P0198: "Capteur de température d'huile : signal haut",
+  P0298: "Température d'huile moteur trop élevée",
+  P06DD: "Électrovanne de pression d'huile bloquée fermée",
+  P06DE: "Électrovanne de pression d'huile bloquée ouverte",
   P0524: "Pression d'huile moteur trop basse",
   P0562: "Tension système basse",
   P0563: "Tension système haute",
