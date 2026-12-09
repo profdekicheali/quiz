@@ -363,7 +363,7 @@ export default function App() {
               }}
             />
           )}
-          {tab === "live" && <LiveView elm={elm} sim={sim} />}
+          {tab === "live" && <LiveView elm={elm} sim={sim} carLabel={label || report?.full?.make || ""} />}
           {tab === "workshop" && (
             <WorkshopView
               elm={elm}

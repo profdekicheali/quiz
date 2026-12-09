@@ -3,7 +3,7 @@
  * and every mileage location we know or have learned for this brand.
  */
 import type { Elm327 } from "../obd/elm327";
-import { UdsClient, ID_DIDS, didAscii, FTB, type EcuAddr, type UdsDtc } from "../obd/uds";
+import { UdsClient, ID_DIDS, didAscii, FTB, readSnapshot, type EcuAddr, type UdsDtc, type DtcSnapshot } from "../obd/uds";
 import { ECU_TABLES, MILEAGE_DIDS, brandFromVin, decodeMileage, ecuName, fullRange11, fullRange29, type Brand, type MileageEncoding } from "../kb/brands";
 import { lookupDtc, type Severity } from "../kb/dtcs";
 
@@ -25,7 +25,7 @@ export interface EcuReport {
   swVersion: string | null;
   systemName: string | null;
   serial: string | null;
-  dtcs: (UdsDtc & { desc: string; severity: Severity; ftbText: string })[];
+  dtcs: (UdsDtc & { desc: string; severity: Severity; ftbText: string; snapshot?: DtcSnapshot[] | null })[];
   mileage: EcuMileage[];
   readError?: string;
 }
@@ -101,6 +101,8 @@ export async function runFullScan(elm: Elm327, o: FullScanOptions): Promise<Full
           const info = lookupDtc(d.code);
           return { ...d, desc: info.desc, severity: info.severity, ftbText: FTB[d.ftb] ?? `نوع الخلل 0x${d.ftb.toString(16).toUpperCase()}` };
         });
+        // freeze frame of each fault in this module (first 6 faults to keep the scan fast)
+        for (const d of rep.dtcs.slice(0, 6)) d.snapshot = await readSnapshot(uds, addr, d).catch(() => null);
         // mileage: brand candidates for this ECU type + locations learned in the workshop
         const cands = [
           ...(MILEAGE_DIDS[brand] ?? []).filter((m) => m.ecuShort === rep.short).map((m) => ({ did: m.did, encoding: m.encoding, verified: m.verified, learned: false })),

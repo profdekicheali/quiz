@@ -284,3 +284,79 @@ export function didAscii(b: number[] | null): string | null {
     .trim();
   return s || null;
 }
+
+/**
+ * Snapshot (freeze-frame) DIDs we can decode. 0xF4xx = OBD PID mapped to a DID (ISO 27145 / WWH-OBD),
+ * same length and scaling as the Mode 01 PID. Unknown DIDs stop the decoding (their length is unknown)
+ * and the rest is kept as raw hex.
+ */
+export const SNAPSHOT_DIDS: Record<number, { len: number; name: string; fr: string; unit: string; decode: (b: number[]) => number; odometer?: boolean }> = {
+  0xf404: { len: 1, name: "حمل المحرك", fr: "Charge", unit: "%", decode: (b) => Math.round((b[0] * 100) / 255) },
+  0xf405: { len: 1, name: "حرارة المحرك", fr: "Temp. moteur", unit: "°C", decode: (b) => b[0] - 40 },
+  0xf40b: { len: 1, name: "ضغط المشعب", fr: "Pression collecteur", unit: "kPa", decode: (b) => b[0] },
+  0xf40c: { len: 2, name: "الدورات", fr: "Régime", unit: "rpm", decode: (b) => Math.round((b[0] * 256 + b[1]) / 4) },
+  0xf40d: { len: 1, name: "السرعة", fr: "Vitesse", unit: "km/h", decode: (b) => b[0] },
+  0xf40f: { len: 1, name: "حرارة الهواء", fr: "Temp. air", unit: "°C", decode: (b) => b[0] - 40 },
+  0xf411: { len: 1, name: "الخانق", fr: "Papillon", unit: "%", decode: (b) => Math.round((b[0] * 100) / 255) },
+  0xf421: { len: 2, name: "المسافة مع لمبة المحرك", fr: "Distance MIL", unit: "km", decode: (b) => b[0] * 256 + b[1] },
+  0xf431: { len: 2, name: "المسافة منذ المسح", fr: "Distance depuis effacement", unit: "km", decode: (b) => b[0] * 256 + b[1] },
+  0xf442: { len: 2, name: "الجهد", fr: "Tension", unit: "V", decode: (b) => Math.round((b[0] * 256 + b[1]) / 100) / 10 },
+  0xf446: { len: 1, name: "حرارة الجو", fr: "Temp. ext.", unit: "°C", decode: (b) => b[0] - 40 },
+  0xf4a6: { len: 4, name: "الكيلومتراج", fr: "Kilométrage", unit: "km", decode: (b) => Math.round((((b[0] << 24) >>> 0) + (b[1] << 16) + (b[2] << 8) + b[3]) / 10), odometer: true },
+  0xdd01: { len: 3, name: "الكيلومتراج", fr: "Kilométrage", unit: "km", decode: (b) => (b[0] << 16) + (b[1] << 8) + b[2], odometer: true },
+};
+
+export interface SnapshotValue {
+  did: number;
+  name: string;
+  fr: string;
+  unit: string;
+  value: number;
+  odometer?: boolean;
+}
+
+export interface DtcSnapshot {
+  record: number;
+  values: SnapshotValue[];
+  /** bytes we could not decode (unknown DID) */
+  rawRest?: string;
+}
+
+/** Parse a 0x59 0x04 response payload (after 59 04 DTC[3] status). */
+export function parseSnapshots(bytes: number[]): DtcSnapshot[] {
+  const out: DtcSnapshot[] = [];
+  let i = 0;
+  while (i + 1 < bytes.length) {
+    const record = bytes[i];
+    const count = bytes[i + 1];
+    i += 2;
+    const snap: DtcSnapshot = { record, values: [] };
+    for (let n = 0; n < count && i + 1 < bytes.length; n++) {
+      const did = (bytes[i] << 8) | bytes[i + 1];
+      const def = SNAPSHOT_DIDS[did];
+      if (!def || i + 2 + def.len > bytes.length) {
+        snap.rawRest = bytes.slice(i).map((b) => b.toString(16).padStart(2, "0")).join(" ");
+        i = bytes.length;
+        break;
+      }
+      const data = bytes.slice(i + 2, i + 2 + def.len);
+      snap.values.push({ did, name: def.name, fr: def.fr, unit: def.unit, value: def.decode(data), odometer: def.odometer });
+      i += 2 + def.len;
+    }
+    out.push(snap);
+  }
+  return out;
+}
+
+export function dtcToBytes(code: string): [number, number] {
+  const letter = "PCBU".indexOf(code[0]);
+  return [(letter << 6) | (parseInt(code[1], 16) << 4) | parseInt(code[2], 16), parseInt(code.slice(3, 5), 16)];
+}
+
+export async function readSnapshot(uds: UdsClient, ecu: EcuAddr, dtc: UdsDtc): Promise<DtcSnapshot[] | null> {
+  const [a, b] = dtcToBytes(dtc.code);
+  const r = await uds.request(ecu, [0x19, 0x04, a, b, dtc.ftb, 0xff]);
+  if (!r || r[0] !== 0x59 || r[1] !== 0x04) return null;
+  const snaps = parseSnapshots(r.slice(6));
+  return snaps.length ? snaps : null;
+}

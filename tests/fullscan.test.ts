@@ -131,3 +131,23 @@ describe("diesel sanity", () => {
     expect(r.verdict.level).toBe("safe");
   });
 });
+
+describe("per-module freeze frame", () => {
+  it("reads and decodes a module snapshot, and uses its odometer for the mileage check", async () => {
+    const { elm } = await connect("golf_odo");
+    const fs = await runFullScan(elm, { mode: "quick" });
+    const abs = fs.ecus.find((e) => e.short === "ABS")!;
+    const snap = abs.dtcs[0].snapshot![0];
+    expect(snap.values.find((v) => v.unit === "km/h")!.value).toBe(74);
+    expect(snap.values.find((v) => v.odometer)!.value).toBe(231560);
+    const m = analyzeMileage(fs);
+    expect(m.readings.some((r) => r.kind === "snapshot" && r.km === 231560)).toBe(true);
+    expect(m.reasons.join(" ")).toContain("لحظة ظهور العطل C0045");
+  });
+  it("snapshot parser keeps unknown DIDs as raw hex", async () => {
+    const { parseSnapshots } = await import("../src/obd/uds");
+    const s = parseSnapshots([0x01, 0x02, 0xf4, 0x0d, 0x50, 0x12, 0x34, 0xaa, 0xbb]);
+    expect(s[0].values[0].value).toBe(0x50);
+    expect(s[0].rawRest).toBe("12 34 aa bb");
+  });
+});

@@ -54,6 +54,17 @@ export function ModulesSection({ full }: { full: FullScan }) {
                             <span className="mono"><b>{d.code}</b></span> <Bi ar={d.desc} fr={dtcFr(d.code)} />
                             {d.ftbText && <small className="muted"> ({d.ftbText})</small>}
                             {!d.confirmed && <span className="tag warn">متقطع · Intermittent</span>}
+                            {d.snapshot?.map((sn, k) => (
+                              <div key={k} className="snap">
+                                <span className="snap-h">لقطة التجميد · Freeze frame</span>
+                                {sn.values.map((v) => (
+                                  <span key={v.did} className={"snap-v" + (v.odometer ? " odo" : "")}>
+                                    {v.name} <small>{v.fr}</small> <b dir="ltr">{v.value.toLocaleString("fr-FR")} {v.unit}</b>
+                                  </span>
+                                ))}
+                                {sn.rawRest && <span className="snap-v mono" dir="ltr">{sn.rawRest}</span>}
+                              </div>
+                            ))}
                           </div>
                         ))}
                   </td>

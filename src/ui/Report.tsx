@@ -8,6 +8,7 @@ import { Bi, Btn, Card, Ico } from "./kit";
 import { LocationMap, PartIcon, partFor } from "./parts";
 import { PhotoLocator } from "./PhotoLocator";
 import { PrintHeader } from "./PrintHeader";
+import { TopologySection } from "./Topology";
 import { ClientCard } from "./ClientCard";
 import { saveReport, getClientDraft, setClientDraft, type ClientInfo } from "../storage";
 
@@ -173,6 +174,7 @@ export function Report({ report, apiKey, onChange }: { report: SavedReport; apiK
         )}
       </Card>
 
+      {report.full && <TopologySection full={report.full} />}
       {report.full && <ModulesSection full={report.full} />}
 
       <Card icon="live" title="ملاحظات البيانات الحية والإنذارات المبكرة">

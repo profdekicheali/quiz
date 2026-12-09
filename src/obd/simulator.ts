@@ -33,12 +33,14 @@ export interface SimEcu {
   systemName?: string;
   /** raw DIDs (e.g. odometer locations) */
   dids?: Record<number, number[]>;
-  dtcs?: { code: string; ftb?: number; status?: number }[];
+  dtcs?: { code: string; ftb?: number; status?: number; snapshot?: { rpm?: number; coolant?: number; speed?: number; km?: number } }[];
   /** actuator tests supported by this ECU (IO control DIDs) */
   actuators?: number[];
 }
 
 const u24 = (n: number) => [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+const u16 = (n: number) => [(n >> 8) & 0xff, n & 0xff];
+const u32 = (n: number) => [(n >>> 24) & 0xff, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
 
 /** diesel engine model: desired vs actual for rail, boost, EGR, DPF */
 function diesel(
@@ -218,7 +220,7 @@ export const SCENARIOS: Scenario[] = [
       { short: "ECM", req: 0x7e0, res: 0x7e8, partNumber: "04L906021DT", swVersion: "5427", systemName: "R4 2.0L TDI", dids: { 0x295a: u24(246910) } },
       { short: "TCM", req: 0x7e1, res: 0x7e9, partNumber: "0D9300012L", swVersion: "4108", systemName: "DSG DQ250", dids: { 0x295a: u24(246880) } },
       { short: "GW", req: 0x710, res: 0x77a, partNumber: "5Q0907530M", swVersion: "1410", systemName: "GW MQB" },
-      { short: "ABS", req: 0x713, res: 0x77d, partNumber: "5Q0907379Q", swVersion: "0640", systemName: "ESP MK100", dids: { 0x295a: u24(246700) } },
+      { short: "ABS", req: 0x713, res: 0x77d, partNumber: "5Q0907379Q", swVersion: "0640", systemName: "ESP MK100", dids: { 0x295a: u24(246700) }, dtcs: [{ code: "C0045", ftb: 0x29, status: 0x08, snapshot: { speed: 74, km: 231560 } }] },
       { short: "IC", req: 0x714, res: 0x77e, partNumber: "5G1920741C", swVersion: "0611", systemName: "KOMBI", dids: { 0x2203: u24(98450) } },
       { short: "SRS", req: 0x715, res: 0x77f, partNumber: "5Q0959655J", swVersion: "0752", systemName: "AIRBAG VW20" },
     ],
@@ -237,7 +239,7 @@ export const SCENARIOS: Scenario[] = [
     batteryOff: 12.55,
     ecus: [
       { short: "ECM", req: 0x7e0, res: 0x7e8, partNumber: "237104142R", swVersion: "1F3C", systemName: "SID310 K9K" },
-      { short: "ABS", req: 0x740, res: 0x760, vin: "VF15RBJ0D49911223", partNumber: "476605335R", swVersion: "0820", systemName: "ABS 9", dtcs: [{ code: "C0040", ftb: 0x31, status: 0x09 }] },
+      { short: "ABS", req: 0x740, res: 0x760, vin: "VF15RBJ0D49911223", partNumber: "476605335R", swVersion: "0820", systemName: "ABS 9", dtcs: [{ code: "C0040", ftb: 0x31, status: 0x09, snapshot: { speed: 62, km: 134180 } }] },
       { short: "IC", req: 0x743, res: 0x763, partNumber: "248105162R", swVersion: "0301", systemName: "TDB", dids: { 0x2202: u24(134215) } },
       { short: "UCH", req: 0x745, res: 0x765, partNumber: "284B13505R", swVersion: "0712", systemName: "UCH", dids: { 0x0207: u24(134220) } },
       { short: "SRS", req: 0x752, res: 0x772, partNumber: "985105570R", swVersion: "0410", systemName: "AIRBAG" },
@@ -257,7 +259,7 @@ export const SCENARIOS: Scenario[] = [
     freeze: { dtc: "P0087", values: { rpm: 2900, load: 72, coolant: 87, speed: 88 } },
     batteryOff: 12.6,
     ecus: [
-      { short: "ECM", req: 0x7e0, res: 0x7e8, partNumber: "9677736680", swVersion: "0521", systemName: "SID807 DV6", dtcs: [{ code: "P0087", ftb: 0x00, status: 0x0b }], actuators: [0x0301] },
+      { short: "ECM", req: 0x7e0, res: 0x7e8, partNumber: "9677736680", swVersion: "0521", systemName: "SID807 DV6", dtcs: [{ code: "P0087", ftb: 0x00, status: 0x0b, snapshot: { rpm: 2900, coolant: 87, speed: 88, km: 187450 } }], actuators: [0x0301] },
       { short: "BSI", req: 0x752, res: 0x652, partNumber: "9675648780", swVersion: "0311", systemName: "BSI" },
     ],
     live: (p, t, r) => diesel(p, t, r, { railDefIdle: 0.03, railDefHigh: 0.22 }),
@@ -524,6 +526,21 @@ export class SimulatorTransport implements Transport {
         return v ? [0x62, req[1], req[2], ...v] : nrc(0x31);
       }
       case 0x19: {
+        if (req[1] === 0x04) {
+          const code = this.ecuDtcs(e).find((d) => {
+            const [a, b] = encodeDtcBytes(d.code);
+            return a === req[2] && b === req[3];
+          });
+          const src = e.dtcs?.find((d) => d.code === code?.code)?.snapshot;
+          if (!code || !src) return nrc(0x31);
+          const vals: number[] = [];
+          let n = 0;
+          if (src.rpm !== undefined) (vals.push(0xf4, 0x0c, ...u16(src.rpm * 4)), n++);
+          if (src.coolant !== undefined) (vals.push(0xf4, 0x05, src.coolant + 40), n++);
+          if (src.speed !== undefined) (vals.push(0xf4, 0x0d, src.speed), n++);
+          if (src.km !== undefined) (vals.push(0xf4, 0xa6, ...u32(src.km * 10)), n++);
+          return [0x59, 0x04, req[2], req[3], req[4], code.status, 0x01, n, ...vals];
+        }
         if (req[1] !== 0x02) return nrc(0x12);
         const mask = req[2] ?? 0xff;
         const recs = this.ecuDtcs(e)

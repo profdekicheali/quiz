@@ -7,7 +7,7 @@ import type { FullScan } from "./fullScan";
 export interface MileageReading {
   source: string;
   km: number;
-  kind: "display" | "module" | "lower_bound" | "history";
+  kind: "display" | "module" | "lower_bound" | "history" | "snapshot";
   verified: boolean;
   note?: string;
 }
@@ -36,6 +36,11 @@ export function analyzeMileage(scan: FullScan, history: { date: string; km: numb
       });
     }
   }
+  for (const e of scan.ecus)
+    for (const d of e.dtcs)
+      for (const sn of d.snapshot ?? [])
+        for (const v of sn.values.filter((x) => x.odometer))
+          readings.push({ source: `${e.name}: لحظة ظهور العطل ${d.code}`, km: v.value, kind: "snapshot", verified: true, note: "مسجّل في لقطة التجميد" });
   if (scan.obd.odometer) readings.push({ source: "عداد OBD القياسي (PID A6)", km: Math.round(scan.obd.odometer), kind: "display", verified: true });
   if (scan.obd.distSinceClear) readings.push({ source: "المسافة منذ آخر مسح للأكواد (حد أدنى)", km: scan.obd.distSinceClear, kind: "lower_bound", verified: true });
   for (const h of history) readings.push({ source: `زيارة سابقة للورشة ${new Date(h.date).toLocaleDateString("ar")}`, km: h.km, kind: "history", verified: true });
@@ -69,7 +74,7 @@ export function analyzeMileage(scan: FullScan, history: { date: string; km: numb
     reasons.push("مصادر غير كافية للحكم. استعمل «معالج اكتشاف الكيلومتراج» مرة واحدة على هذا الطراز ليتعلم البرنامج أماكن التخزين.");
   }
 
-  const lower = readings.filter((r) => r.kind === "lower_bound" || r.kind === "history");
+  const lower = readings.filter((r) => r.kind === "lower_bound" || r.kind === "history" || r.kind === "snapshot");
   for (const l of lower) {
     if (display !== null && l.km > display + 50) {
       status = "rolled_back";
