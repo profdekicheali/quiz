@@ -13,6 +13,8 @@ import { BodyCheck } from "./BodyDiagram";
 import type { BodyMap } from "../analysis/body";
 
 const km = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("fr-FR") + " km");
+/** money range kept left-to-right inside Arabic text */
+const usd = (c: [number, number]) => `\u2066${c[0]}–${c[1]} $\u2069`;
 const kmAr = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("fr-FR") + " كم");
 const VALS: [CheckValue, string, string][] = [
   ["good", "جيد", "Bon"],
@@ -222,15 +224,15 @@ export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey, el
           <ul className="plain">
             {p.repairs.map((r, i) => (
               <li key={i}>
-                <Bi ar={`${r.ar} — $${r.cost[0]}–$${r.cost[1]}`} fr={r.fr} />
+                <Bi ar={`${r.ar} — ${usd(r.cost)}`} fr={r.fr ? `${r.fr} — ${usd(r.cost)}` : ""} />
               </li>
             ))}
           </ul>
           <div className="alert info">
             <Ico name="deal" />
             <Bi
-              ar={`للتفاوض: اطلب تخفيضًا يعادل تكلفة الإصلاح التقديرية ($${p.repairTotal[0]}–$${p.repairTotal[1]}، قطع + يد عاملة، أسعار تقريبية).`}
-              fr={`Négociation : demandez une remise équivalente au coût estimé des réparations ($${p.repairTotal[0]}–$${p.repairTotal[1]}).`}
+              ar={`للتفاوض: اطلب تخفيضًا يعادل تكلفة الإصلاح التقديرية: ${usd(p.repairTotal)} (قطع + يد عاملة، أسعار تقريبية).`}
+              fr={`Négociation : demandez une remise équivalente au coût estimé des réparations : ${usd(p.repairTotal)}.`}
             />
           </div>
         </Card>

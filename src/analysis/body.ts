@@ -25,7 +25,7 @@ export const PANELS: { id: string; ar: string; fr: string; structural?: boolean 
 
 export const STATES: { id: PanelState; ar: string; fr: string; color: string; penalty: number }[] = [
   { id: "original", ar: "أصلي", fr: "Origine", color: "", penalty: 0 },
-  { id: "repainted", ar: "مبنتر (طلاء جديد)", fr: "Repeint", color: "#ff8a00", penalty: 2 },
+  { id: "repainted", ar: "مبنتر (طلاء جديد)", fr: "Repeint", color: "#ff8a00", penalty: 1 },
   { id: "putty", ar: "معجون (mastic)", fr: "Mastic", color: "#e53935", penalty: 4 },
   { id: "replaced", ar: "مبدّل", fr: "Remplacé", color: "#1e88e5", penalty: 5 },
   { id: "dent", ar: "مضروب (bosse)", fr: "Bosse", color: "#8e24aa", penalty: 2 },

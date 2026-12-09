@@ -15,8 +15,10 @@ export interface CheckItem {
   fr: string;
   /** multiplier applied to engine life when bad */
   engine?: number;
-  /** recommendation penalty when bad (fair = a third) */
+  /** recommendation penalty when bad (fair = a quarter) */
   weight?: number;
+  /** normal wear part on a used car: counts for negotiation more than for the verdict */
+  wear?: boolean;
 }
 
 export const CHECK_SECTIONS: { id: string; ar: string; fr: string; items: CheckItem[] }[] = [
@@ -29,7 +31,7 @@ export const CHECK_SECTIONS: { id: string; ar: string; fr: string; items: CheckI
       { id: "oil", ar: "حالة الزيت (لون، مستوى، مايونيز تحت الغطاء)", fr: "État de l'huile (couleur, niveau, mayonnaise)", engine: 0.8, weight: 8 },
       { id: "leaks", ar: "تسريبات زيت تحت المحرك", fr: "Fuites d'huile sous le moteur", engine: 0.9, weight: 5 },
       { id: "mounts", ar: "كراسي المحرك (supports moteur)", fr: "Supports moteur", weight: 3 },
-      { id: "timing_service", ar: "سير أو سلسلة التوقيت (آخر تغيير معروف؟)", fr: "Courroie / chaîne de distribution (dernier remplacement)", weight: 5 },
+      { id: "timing_service", ar: "سير أو سلسلة التوقيت (آخر تغيير معروف؟)", fr: "Courroie / chaîne de distribution (dernier remplacement)", weight: 5 , wear: true },
     ],
   },
   {
@@ -44,28 +46,28 @@ export const CHECK_SECTIONS: { id: string; ar: string; fr: string; items: CheckI
     id: "transmission", ar: "ناقل الحركة", fr: "Transmission",
     items: [
       { id: "gearbox", ar: "النقلات (سهولة، صوت، تقطيع)", fr: "Passage des vitesses (dureté, bruit, à-coups)", weight: 9 },
-      { id: "clutch", ar: "الكلتش (انزلاق، ثقل، صوت الرولمان)", fr: "Embrayage (patinage, dureté, butée)", weight: 6 },
+      { id: "clutch", ar: "الكلتش (انزلاق، ثقل، صوت الرولمان)", fr: "Embrayage (patinage, dureté, butée)", weight: 6 , wear: true },
       { id: "cv_joints", ar: "الكاردانات (طقطقة عند الدوران)", fr: "Cardans (claquement en braquage)", weight: 4 },
     ],
   },
   {
     id: "suspension", ar: "السيسبونسيو والتوجيه", fr: "Suspension et direction",
     items: [
-      { id: "shocks", ar: "الأمورتيسورات (amortisseurs)", fr: "Amortisseurs", weight: 4 },
-      { id: "silentblocs", ar: "السيلونبلوك والكاوتشوك (silentblocs)", fr: "Silentblocs", weight: 3 },
+      { id: "shocks", ar: "الأمورتيسورات (amortisseurs)", fr: "Amortisseurs", weight: 4 , wear: true },
+      { id: "silentblocs", ar: "السيلونبلوك والكاوتشوك (silentblocs)", fr: "Silentblocs", weight: 3 , wear: true },
       { id: "ball_joints", ar: "الروتيلات والبيليتات (rotules, biellettes)", fr: "Rotules et biellettes", weight: 4 },
       { id: "steering", ar: "التوجيه (لعب، صوت، ثقل، الكريمايير)", fr: "Direction (jeu, bruit, crémaillère)", weight: 5 },
-      { id: "wheel_bearings", ar: "الرولمان (صوت في السرعة)", fr: "Roulements de roue", weight: 3 },
+      { id: "wheel_bearings", ar: "الرولمان (صوت في السرعة)", fr: "Roulements de roue", weight: 3 , wear: true },
       { id: "alignment", ar: "البارالليزم (السيارة تميل لجهة)", fr: "Parallélisme (le véhicule tire)", weight: 2 },
     ],
   },
   {
     id: "brakes", ar: "الفرامل والإطارات", fr: "Freins et pneus",
     items: [
-      { id: "pads_discs", ar: "الفحمات والديسك (plaquettes, disques)", fr: "Plaquettes et disques", weight: 3 },
+      { id: "pads_discs", ar: "الفحمات والديسك (plaquettes, disques)", fr: "Plaquettes et disques", weight: 3 , wear: true },
       { id: "brake_test", ar: "الفرامل في التجربة (رجفة، ميلان)", fr: "Freinage à l'essai (vibrations, tirage)", weight: 5 },
       { id: "handbrake", ar: "فرامل اليد", fr: "Frein à main", weight: 2 },
-      { id: "tyres", ar: "الإطارات (التآكل، العمر)", fr: "Pneus (usure, âge)", weight: 2 },
+      { id: "tyres", ar: "الإطارات (التآكل، العمر)", fr: "Pneus (usure, âge)", weight: 2 , wear: true },
     ],
   },
   {
@@ -104,6 +106,17 @@ export const CHECK_SECTIONS: { id: string; ar: string; fr: string; items: CheckI
 ];
 
 export const CHECKLIST: CheckItem[] = CHECK_SECTIONS.flatMap((s) => s.items);
+
+/** Rough replacement cost of wear parts (USD, parts + labour, independent shop). */
+const WEAR_COST: Record<string, [number, number]> = {
+  shocks: [120, 300],
+  silentblocs: [60, 200],
+  pads_discs: [60, 200],
+  tyres: [150, 400],
+  clutch: [250, 600],
+  timing_service: [150, 450],
+  wheel_bearings: [60, 160],
+};
 
 /** What the owner says about consumption (asked by the mechanic). */
 export interface Consumption {
@@ -219,7 +232,7 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
     } else if (v > 0.25) {
       oil = { level: "warn", ar: `استهلاك زيت ملحوظ (${v} لتر/1000 كم)`, fr: `Consommation d'huile notable (${v} L/1000 km)` };
       factors.push({ ar: "استهلاك زيت ملحوظ", fr: "Consommation d'huile notable", k: 0.88 });
-      consPenalty += 5;
+      consPenalty += 4;
     } else oil = { level: "ok", ar: `استهلاك الزيت طبيعي (${v} لتر/1000 كم)`, fr: `Consommation d'huile normale (${v} L/1000 km)` };
   }
   const oilCodes = codes.filter((c) => /^P052[0-4]|^P250[AF]|^P0298|^P06D[DE]/.test(c));
@@ -317,6 +330,7 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
     .filter((c) => c.probability >= 0.35)
     .slice(0, 5)
     .map((c) => ({ ar: c.name, fr: CAUSE_FR[c.id] ?? "", cost: c.cost }));
+  for (const c of CHECKLIST) if (c.wear && ck[c.id] === "bad" && WEAR_COST[c.id]) repairs.push({ ar: c.ar, fr: c.fr, cost: WEAR_COST[c.id] });
   const repairTotal: [number, number] = [repairs.reduce((a, r) => a + r.cost[0], 0), repairs.reduce((a, r) => a + r.cost[1], 0)];
 
   // ---- positives / negatives from the scan ----
@@ -362,11 +376,15 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
 
   // ---- recommendation ----
   let rec = 100 - (100 - result.healthScore) * 0.5;
-  rec -= { rolled_back: 35, suspicious: 15, insufficient: 5, consistent: 0 }[mileage?.status ?? "insufficient"];
+  rec -= { rolled_back: 35, suspicious: 15, insufficient: 3, consistent: 0 }[mileage?.status ?? "insufficient"];
   for (const x of factory ?? []) if (x.status === "bad") rec -= /هيكل/.test(x.title) ? 15 : 10;
-  if (usedPct !== null) rec -= usedPct >= 80 ? 20 : usedPct >= 60 ? 10 : 0;
-  rec -= { stop: 25, caution: 10, safe: 0 }[result.verdict.level];
-  for (const c of CHECKLIST) rec -= ck[c.id] === "bad" ? c.weight ?? 5 : ck[c.id] === "fair" ? Math.round((c.weight ?? 5) / 3) : 0;
+  if (usedPct !== null) rec -= usedPct >= 85 ? 18 : usedPct >= 70 ? 8 : usedPct >= 55 ? 3 : 0;
+  rec -= { stop: 25, caution: 6, safe: 0 }[result.verdict.level];
+  for (const c of CHECKLIST) {
+    const w = c.weight ?? 5;
+    if (ck[c.id] === "bad") rec -= c.wear ? w * 0.6 : w;
+    else if (ck[c.id] === "fair" && !c.wear) rec -= w / 4;
+  }
   rec -= consPenalty;
   if (ageYears !== null && ageYears > 15) rec -= 5;
   rec -= body.penalty;

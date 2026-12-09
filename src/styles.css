@@ -341,7 +341,10 @@ table.modules tr.has-dtc td:first-child { box-shadow: inset -4px 0 0 var(--bad);
   .side, .bottom-nav, .topbar, .noprint { display: none !important; }
   .shell { display: block; }
   body { background: #fff; color: #000; }
-  .card, .hero, .cause { break-inside: avoid; box-shadow: none; }
+  .card { break-inside: auto; box-shadow: none; }
+  .hero, .print-header, .cause, .dtc, .findings li, .ck-row, .snap, .km-row, .sys, .where-box, .body-grid, .cons-item, .chain, .pn li { break-inside: avoid; }
+  .card-h { break-after: avoid; }
+  textarea, input { outline: none !important; border-color: #ccc !important; }
 }
 
 /* ---------- buy / sell ---------- */

@@ -78,7 +78,7 @@ export function Report({ report, apiKey, onChange }: { report: SavedReport; apiK
           <p className="muted" style={{ margin: "10px 0 0" }}>
             {car && car + " · "}
             {scan.vehicle.vin && <span className="mono">{scan.vehicle.vin} · </span>}
-            {new Date(scan.date).toLocaleString("ar-DZ")}
+            <span dir="ltr">{new Date(scan.date).toLocaleString("fr-FR")}</span>
           </p>
         </div>
       </section>
@@ -225,8 +225,8 @@ function CauseCard({ c, i, open, toggle, apiKey, car }: { c: RankedCause; i: num
         <div className="cause-body">
           <div>
             <div className="meta">
-              <span className="tag">
-                ${c.cost[0]}–${c.cost[1]}
+              <span className="tag" dir="ltr">
+                {c.cost[0]}–{c.cost[1]} $
               </span>
               <span className="tag">
                 {c.difficulty} · {DIFF_FR[c.difficulty]}
