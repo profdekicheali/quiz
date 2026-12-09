@@ -520,3 +520,21 @@ table.modules tr.has-dtc td:first-child { box-shadow: inset -4px 0 0 var(--bad);
 .cool-verdict.warn { background: var(--warn-soft); color: var(--warn); }
 .cool-verdict.bad { background: var(--bad-soft); color: var(--bad); }
 .cool-verdict.unknown { background: var(--info-soft); color: var(--info); }
+
+/* ---------- road test ---------- */
+.road-live { display: flex; flex-direction: column; gap: 12px; }
+.road-step { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 14px; background: var(--accent-soft); border: 2px solid var(--accent); font-size: 1.25rem; }
+.road-step-n { font-weight: 700; background: var(--accent); color: #fff; border-radius: 10px; padding: 4px 10px; font-size: 1rem; flex-shrink: 0; }
+.road-steps { display: flex; gap: 6px; }
+.rs { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--line); font-weight: 700; font-size: 0.85rem; }
+.rs.done { background: var(--ok); border-color: var(--ok); color: #fff; }
+.rs.cur { border-color: var(--accent); color: var(--accent); }
+.road-gauges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.road-gauges > div { background: var(--card-2); border: 1px solid var(--line); border-radius: 14px; padding: 10px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.road-gauges b { font-size: 2.6rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.road-gauges small { color: var(--muted); }
+.road-mark { min-height: 96px; border-radius: 18px; border: 3px solid var(--warn); background: var(--warn-soft); color: var(--text); font-size: 1.3rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 12px; }
+.road-mark:active { transform: scale(0.98); }
+.tag.state-accel { background: var(--accent); color: #fff; border-color: transparent; }
+.tag.state-cruise { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.tag.state-overrun { background: var(--info-soft); color: var(--info); border-color: transparent; }

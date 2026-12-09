@@ -22,6 +22,8 @@ export interface Scenario {
   ecus?: SimEcu[];
   /** cooling-system behaviour used by the cold-start cooling test */
   cooling?: { stuckOpen?: boolean; fanWorks?: boolean; radiatorEff?: number; openC?: number };
+  /** road-test behaviour: slipping clutch (max extra engine speed under hard acceleration, 0.2 = +20%) */
+  road?: { clutchSlip?: number };
   live: (phase: Phase, t: number, rnd: () => number) => Partial<Record<LiveKey, number>>;
 }
 
@@ -314,6 +316,20 @@ export const SCENARIOS: Scenario[] = [
     live: (p, t, r) => base(p, t, r, {}),
   },
   {
+    id: "clutch_slip",
+    name: "داسيا لوغان 1.5 dCi - الكلتش ينزلق",
+    description: "لا أكواد. في تجربة الطريق ترتفع الدورات والسرعة لا تتبعها عند التسارع القوي. للتجربة مع «تجربة الطريق الشاملة».",
+    vin: "UU14SDAG545123456",
+    fuel: "diesel",
+    displacementL: 1.5,
+    stored: [],
+    pending: [],
+    permanent: [],
+    batteryOff: 12.6,
+    road: { clutchSlip: 0.22 },
+    live: (p, t, r) => diesel(p, t, r, {}),
+  },
+  {
     id: "radiator_clogged",
     name: "هيونداي أكسنت 1.4 - رادياتير مسدود",
     description: "المروحة تشتغل لكن الحرارة تنزل ببطء، وترتفع في الطريق. للتجربة مع «اختبار التبريد».",
@@ -495,6 +511,92 @@ export class SimulatorTransport implements Transport {
   }
   stopColdTest() {
     this.thermal = null;
+  }
+
+  /** Scripted road test (engine time runs `accel` times faster). */
+  public road: { t0: number; accel: number } | null = null;
+  startRoadTest(accel = 8) {
+    this.road = { t0: Date.now(), accel };
+  }
+  stopRoadTest() {
+    this.road = null;
+  }
+  /** engine seconds since the road test started */
+  roadTime(): number {
+    return this.road ? ((Date.now() - this.road.t0) / 1000) * this.road.accel : 0;
+  }
+
+  /** Driving profile: [until t (s), target speed (km/h), throttle %] — city, hard pull, cruise, overrun, stop, second pull. */
+  static ROAD_PROFILE: [number, number, number][] = [
+    [40, 0, 0],
+    [55, 50, 40],
+    [115, 50, 18],
+    [130, 110, 100],
+    [250, 100, 25],
+    [270, 40, 0],
+    [285, 0, 0],
+    [330, 0, 0],
+    [345, 90, 100],
+    [410, 90, 22],
+    [440, 0, 0],
+    [470, 0, 0],
+  ];
+
+  private roadValues(live: Partial<Record<LiveKey, number>>) {
+    const t = this.roadTime();
+    const prof = SimulatorTransport.ROAD_PROFILE;
+    const k = prof.findIndex((p) => t < p[0]);
+    const [end, target, thr] = prof[k < 0 ? prof.length - 1 : k];
+    const startT = k > 0 ? prof[k - 1][0] : 0;
+    const startSpeed = k > 0 ? prof[k - 1][1] : 0;
+    const f = Math.max(0, Math.min(1, (t - startT) / Math.max(1, end - startT)));
+    const slip = this.scenario.road?.clutchSlip ?? 0;
+    // a slipping clutch flares the revs while the car stops gaining speed (middle of each hard pull)
+    const slipping = slip > 0 && thr >= 90 && f >= 0.25 && f <= 0.6;
+    const fs = slipping ? 0.25 + (f - 0.25) * 0.1 : f > 0.6 && slip > 0 && thr >= 90 ? f - 0.315 : f;
+    const speed = Math.max(0, startSpeed + (target - startSpeed) * (thr >= 90 ? Math.sqrt(Math.max(0, fs)) : f));
+    const diesel = this.scenario.fuel === "diesel";
+    // gear: km/h per 1000 rpm
+    const gears = [8, 14, 21, 28, 36];
+    const shift = diesel ? 3000 : 3600;
+    let g = 0;
+    while (g < gears.length - 1 && (speed / gears[g]) * 1000 > (thr >= 90 ? shift : 2200)) g++;
+    let rpm = speed < 3 ? 800 : Math.max(1100, (speed / gears[g]) * 1000);
+    if (slipping && g >= 2) rpm *= 1 + slip * Math.min(1, (f - 0.25) / 0.06);
+    const load = speed < 3 ? 20 : thr >= 90 ? 92 : thr === 0 ? 5 : 25 + thr;
+    const loadF = Math.max(0, Math.min(1, (load - 20) / 75));
+    live.speed = Math.round(speed);
+    live.rpm = Math.round(rpm);
+    live.throttle = thr;
+    live.load = load;
+    if (diesel) {
+      // keep the scenario's own deficit ratios (taken from its "high" phase) and scale demand with load
+      const hi = this.scenario.live("high", this.now(), this.rnd);
+      const railRatio = hi.railCmd ? (hi.railAct ?? hi.railCmd) / hi.railCmd : 1;
+      const boostRatio = hi.boostCmd && hi.boostCmd > 101 ? ((hi.boostAct ?? hi.boostCmd) - 101) / (hi.boostCmd - 101) : 1;
+      const railCmd = 290 + (1500 - 290) * loadF;
+      const boostCmd = 101 + (220 - 101) * loadF;
+      live.railCmd = Math.round(railCmd);
+      live.railAct = Math.round(railCmd * (loadF > 0.5 ? railRatio : 1 - (1 - railRatio) / 6));
+      live.railPressure = live.railAct;
+      live.boostCmd = Math.round(boostCmd);
+      live.boostAct = Math.round(101 + (boostCmd - 101) * boostRatio);
+      live.map = live.boostAct;
+      live.maf = Math.round((12 + 90 * loadF * (rpm / 3000)) * 10) / 10;
+      live.fuelRate = Math.round((speed < 3 ? 0.7 : thr === 0 ? 0.05 : 0.8 + 10 * loadF * (rpm / 3000)) * 100) / 100;
+      live.dpfDelta = hi.dpfDelta === 0 ? 0 : Math.round((0.6 + 14 * loadF * (rpm / 3000)) * 10) / 10;
+      live.egrCmd = loadF > 0.6 ? 0 : live.egrCmd;
+    } else {
+      const hi = this.scenario.live("high", this.now(), this.rnd);
+      live.stft1 = hi.stft1;
+      live.ltft1 = hi.ltft1;
+      const map = speed < 3 ? 31 : 30 + 68 * (thr / 100);
+      const rho = (map * 1000) / (287.05 * 303);
+      const mafScale = hi.maf && hi.map ? hi.maf / ((((hi.map * 1000) / (287.05 * 303)) * 0.002 * ((hi.rpm ?? 2500) / 120) * 1000) * 0.82) : 1;
+      live.map = Math.round(map);
+      live.maf = Math.round(rho * 0.002 * (rpm / 120) * 1000 * 0.85 * mafScale * 100) / 100;
+      live.timing = Math.round(thr >= 90 ? 18 : speed < 3 ? 12 : 30);
+    }
   }
 
   private thermalStep(): number {
@@ -697,6 +799,7 @@ export class SimulatorTransport implements Transport {
       live.iat = 22;
       live.runtime = 60;
     }
+    if (this.road && this.engineRunning) this.roadValues(live);
 
     if (mode === "01") {
       const pid = parseInt(cmd.slice(2, 4), 16);

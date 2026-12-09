@@ -7,6 +7,7 @@ import type { SavedReport } from "../storage";
 import { CAUSE_FR } from "../i18n/fr";
 import { summarizeBody, type BodyMap } from "./body";
 import type { CoolingResult } from "./coolingTest";
+import type { RoadResult } from "./roadTest";
 
 export type CheckValue = "good" | "fair" | "bad" | "unknown";
 
@@ -145,6 +146,7 @@ export interface PurchaseInput {
   cgVin?: string;
   consumption?: Consumption;
   cooling?: CoolingResult | null;
+  road?: RoadResult | null;
 }
 
 export interface PurchaseResult {
@@ -308,6 +310,11 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
     if (cool.items.some((x) => x.id === "air" && x.level === "warn")) factors.push({ ar: "علامات هواء/جوان رأس في اختبار التبريد", fr: "Signes air / joint de culasse au test", k: 0.85 });
   }
 
+  // ---- full road test ----
+  const road = input.road;
+  const roadIssues = road ? road.sections.filter((x) => (x.level === "bad" || x.level === "warn") && x.id !== "consumption") : [];
+  for (const x of roadIssues) consPenalty += x.level === "bad" ? (x.id === "clutch" ? 5 : 7) : 2;
+
   for (const c of CHECKLIST) if (c.engine && ck[c.id] === "bad") factors.push({ ar: c.ar, fr: c.fr, k: c.engine });
   for (const c of CHECKLIST) if (c.engine && ck[c.id] === "fair") factors.push({ ar: c.ar + " (متوسط)", fr: c.fr + " (moyen)", k: 1 - (1 - c.engine) / 2 });
   const expectedKm = Math.round(factors.reduce((a, x) => a * x.k, baseKm) / 1000) * 1000;
@@ -345,6 +352,7 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
     .slice(0, 5)
     .map((c) => ({ ar: c.name, fr: CAUSE_FR[c.id] ?? "", cost: c.cost }));
   for (const c of CHECKLIST) if (c.wear && ck[c.id] === "bad" && WEAR_COST[c.id]) repairs.push({ ar: c.ar, fr: c.fr, cost: WEAR_COST[c.id] });
+  if (road?.sections.some((x) => x.id === "clutch" && x.level === "bad") && ck.clutch !== "bad") repairs.push({ ar: "الكلتش (طقم كامل)", fr: "Embrayage (kit complet)", cost: [250, 600] });
   const repairTotal: [number, number] = [repairs.reduce((a, r) => a + r.cost[0], 0), repairs.reduce((a, r) => a + r.cost[1], 0)];
 
   // ---- positives / negatives from the scan ----
@@ -363,6 +371,10 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
     const bad = cool.items.filter((x) => x.level === "bad" || x.level === "warn");
     if (bad.length) for (const x of bad) negatives.push({ ar: `اختبار التبريد: ${x.ar} ${x.level === "bad" ? "فيه عطل" : "يحتاج فحص"}`, fr: `Test refroidissement : ${x.fr} ${x.level === "bad" ? "en défaut" : "à contrôler"}` });
     else positives.push({ ar: "اختبار التبريد: الثرموستات والمروحة والرادياتير سليمة", fr: "Test refroidissement : calorstat, ventilateur et radiateur corrects" });
+  }
+  if (road && road.verdict.level !== "unknown") {
+    if (roadIssues.length) for (const x of roadIssues) negatives.push({ ar: `تجربة الطريق: ${x.ar} ${x.level === "bad" ? "فيه عطل" : "يحتاج فحص"}`, fr: `Essai routier : ${x.fr} ${x.level === "bad" ? "en défaut" : "à contrôler"}` });
+    else positives.push({ ar: `تجربة الطريق سليمة (${road.km} كم)`, fr: `Essai routier correct (${road.km} km)` });
   }
   for (const v of [oil, coolant, fuel]) {
     if (v.level === "bad" || v.level === "warn") negatives.push({ ar: v.ar, fr: v.fr });

@@ -4,6 +4,7 @@ import type { MileageVerdict } from "./analysis/mileage";
 import type { FactoryFinding } from "./analysis/factory";
 import type { Diagnosis } from "./agent/agent";
 import type { CoolSample, CoolingResult } from "./analysis/coolingTest";
+import type { RoadResult } from "./analysis/roadTest";
 
 /** Customer and registration data (typed or read from the carte grise). */
 export interface ClientInfo {
@@ -28,6 +29,7 @@ export interface SavedReport {
   agentDiagnosis?: Diagnosis;
   client?: ClientInfo;
   cooling?: { coldStart: boolean; samples: CoolSample[]; result: CoolingResult };
+  road?: { result: RoadResult; trace: { t: number; speed: number; rpm: number }[] };
   purchase?: {
     checklist: Record<string, "good" | "fair" | "bad" | "unknown">;
     notes?: string;

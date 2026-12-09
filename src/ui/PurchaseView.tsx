@@ -7,6 +7,7 @@ import { getPref, setPref, getClientDraft, setClientDraft, type ClientInfo } fro
 import { ClientCard } from "./ClientCard";
 import { RoadConsumption } from "./RoadConsumption";
 import { CoolingTest } from "./CoolingTest";
+import { RoadTest } from "./RoadTest";
 import type { Elm327 } from "../obd/elm327";
 import type { SimulatorTransport } from "../obd/simulator";
 import { PrintHeader } from "./PrintHeader";
@@ -37,7 +38,7 @@ export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey, el
   const [notes, setNotes] = useState(report?.purchase?.notes ?? "");
   const [body, setBody] = useState<BodyMap>(report?.purchase?.body ?? loadDraft());
   const [client, setClient] = useState<ClientInfo>(report?.client ?? getClientDraft());
-  const p = useMemo(() => (report ? analyzePurchase(report, { checklist, notes, body, cgVin: client.cgVin, consumption, cooling: report.cooling?.result }) : null), [report, checklist, notes, body, client.cgVin, consumption]);
+  const p = useMemo(() => (report ? analyzePurchase(report, { checklist, notes, body, cgVin: client.cgVin, consumption, cooling: report.cooling?.result, road: report.road?.result }) : null), [report, checklist, notes, body, client.cgVin, consumption]);
   const changeClient = (c: ClientInfo) => {
     setClient(c);
     setClientDraft(c);
@@ -291,6 +292,15 @@ export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey, el
         </div>
       </Card>
 
+      <RoadTest
+        elm={elm ?? null}
+        sim={sim ?? null}
+        report={report}
+        onChange={(r) => {
+          if (r.purchase?.consumption) setConsumption(r.purchase.consumption);
+          onChange(r);
+        }}
+      />
       <CoolingTest elm={elm ?? null} sim={sim ?? null} report={report} onChange={onChange} />
 
       <Card icon="car" title="الفحص البصري (يملؤه الميكانيكي)" fr="Contrôle visuel (rempli par le mécanicien)">

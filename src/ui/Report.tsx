@@ -10,6 +10,7 @@ import { PhotoLocator } from "./PhotoLocator";
 import { PrintHeader } from "./PrintHeader";
 import { TopologySection } from "./Topology";
 import { CoolingTest } from "./CoolingTest";
+import { RoadTest } from "./RoadTest";
 import type { Elm327 } from "../obd/elm327";
 import type { SimulatorTransport } from "../obd/simulator";
 import { ClientCard } from "./ClientCard";
@@ -129,6 +130,7 @@ export function Report({ report, apiKey, onChange, elm, sim }: { report: SavedRe
         {report.factory && <FactorySection f={report.factory} />}
       </div>
 
+      {(report.road || elm) && <RoadTest elm={elm ?? null} sim={sim ?? null} report={report} onChange={onChange} />}
       {(report.cooling || elm) && <CoolingTest elm={elm ?? null} sim={sim ?? null} report={report} onChange={onChange} />}
 
       {r.chains.length > 0 && (

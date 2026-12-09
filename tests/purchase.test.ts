@@ -98,6 +98,19 @@ describe("buy / sell report", () => {
     expect(withCool.negatives.some((n) => n.fr.includes("Test refroidissement"))).toBe(true);
   }, 20000);
 
+  it("a road test with a slipping clutch adds a repair and lowers the recommendation", async () => {
+    const r = await report("healthy");
+    const road = {
+      durationS: 600, km: 9, maxSpeed: 105, coverage: { idleS: 120, cruiseS: 200, accelEvents: 2, overrunS: 20 }, marks: [], consumption: null,
+      sections: [{ id: "clutch" as const, ar: "الكلتش (انزلاق)", fr: "Embrayage (patinage)", level: "bad" as const, detail: "" }],
+      verdict: { level: "bad" as const, ar: "", fr: "" },
+    };
+    const base = analyzePurchase(r, { checklist: {} });
+    const p = analyzePurchase(r, { checklist: {}, road });
+    expect(p.repairs.some((x) => x.fr.includes("Embrayage"))).toBe(true);
+    expect(p.recommendation).toBeLessThan(base.recommendation);
+  }, 20000);
+
   it("needed repairs give a negotiation total", async () => {
     const r = await report("hdi_rail");
     const p = analyzePurchase(r, { checklist: {} });

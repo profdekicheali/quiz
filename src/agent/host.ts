@@ -75,6 +75,8 @@ export function overviewOf(rep: SavedReport | null, vehicle: ScanData["vehicle"]
     findings: result.findings.map((f) => `[${f.status}] ${f.title}: ${f.detail}`),
     mileage: mileage && { status: mileage.title, displayed: mileage.displayedKm, estimatedReal: mileage.estimatedRealKm, reasons: mileage.reasons },
     factory: factory?.map((f) => `[${f.status}] ${f.title}: ${f.detail}`),
+    roadTest: rep.road?.result && { verdict: rep.road.result.verdict.ar, km: rep.road.result.km, sections: rep.road.result.sections.map((x) => `[${x.level}] ${x.ar}: ${x.detail}`), marks: rep.road.result.marks },
+    coolingTest: rep.cooling?.result && { verdict: rep.cooling.result.verdict.ar, items: rep.cooling.result.items.map((x) => `[${x.level}] ${x.ar}: ${x.detail}`) },
   };
 }
 
