@@ -87,6 +87,17 @@ describe("buy / sell report", () => {
     expect(p.consumption.fuel.detail).toContain("تجربة الطريق");
   }, 20000);
 
+  it("a failed cooling test lowers the recommendation", async () => {
+    const r = await report("healthy");
+    const { analyzeCooling } = await import("../src/analysis/coolingTest");
+    const hot = analyzeCooling(Array.from({ length: 200 }, (_, i) => ({ t: i * 6, temp: Math.min(110, 25 + i * 0.6), speed: 0, iat: 24 })), { coldStart: true });
+    const base = analyzePurchase(r, { checklist: {} });
+    const withCool = analyzePurchase(r, { checklist: {}, cooling: hot });
+    expect(hot.verdict.level).toBe("bad");
+    expect(withCool.recommendation).toBeLessThan(base.recommendation - 8);
+    expect(withCool.negatives.some((n) => n.fr.includes("Test refroidissement"))).toBe(true);
+  }, 20000);
+
   it("needed repairs give a negotiation total", async () => {
     const r = await report("hdi_rail");
     const p = analyzePurchase(r, { checklist: {} });

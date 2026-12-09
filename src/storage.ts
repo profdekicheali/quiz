@@ -3,6 +3,7 @@ import type { FullScan } from "./analysis/fullScan";
 import type { MileageVerdict } from "./analysis/mileage";
 import type { FactoryFinding } from "./analysis/factory";
 import type { Diagnosis } from "./agent/agent";
+import type { CoolSample, CoolingResult } from "./analysis/coolingTest";
 
 /** Customer and registration data (typed or read from the carte grise). */
 export interface ClientInfo {
@@ -26,6 +27,7 @@ export interface SavedReport {
   ai?: string;
   agentDiagnosis?: Diagnosis;
   client?: ClientInfo;
+  cooling?: { coldStart: boolean; samples: CoolSample[]; result: CoolingResult };
   purchase?: {
     checklist: Record<string, "good" | "fair" | "bad" | "unknown">;
     notes?: string;

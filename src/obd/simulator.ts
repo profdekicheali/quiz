@@ -20,6 +20,8 @@ export interface Scenario {
   displacementL?: number;
   /** modules reachable over UDS; defaults to engine + gearbox */
   ecus?: SimEcu[];
+  /** cooling-system behaviour used by the cold-start cooling test */
+  cooling?: { stuckOpen?: boolean; fanWorks?: boolean; radiatorEff?: number; openC?: number };
   live: (phase: Phase, t: number, rnd: () => number) => Partial<Record<LiveKey, number>>;
 }
 
@@ -185,6 +187,7 @@ export const SCENARIOS: Scenario[] = [
     pending: [],
     permanent: [],
     batteryOff: 12.5,
+    cooling: { stuckOpen: true },
     live: (p, t, r) => base(p, t, r, { trimIdle: 4, trimHigh: 3, coolant: 68 }),
   },
   {
@@ -296,6 +299,32 @@ export const SCENARIOS: Scenario[] = [
     batteryOff: 12.6,
     ecus: [{ short: "ECM", req: 0x7e0, res: 0x7e8, partNumber: "04L906021DT", swVersion: "9971", systemName: "R4 2.0L TDI" }],
     live: (p, t, r) => diesel(p, t, r, { egrOff: true, dpfFlat: true }),
+  },
+  {
+    id: "fan_dead",
+    name: "رونو سامبول 1.6 - مروحة الرادياتير لا تشتغل",
+    description: "لا أكواد. في الخمول تصعد الحرارة فوق 105°C لأن المروحة لا تشتغل، وفي الطريق عادية. للتجربة مع «اختبار التبريد».",
+    vin: "VF1LBN0C512345678",
+    stored: [],
+    pending: [],
+    permanent: [],
+    batteryOff: 12.6,
+    displacementL: 1.6,
+    cooling: { fanWorks: false },
+    live: (p, t, r) => base(p, t, r, {}),
+  },
+  {
+    id: "radiator_clogged",
+    name: "هيونداي أكسنت 1.4 - رادياتير مسدود",
+    description: "المروحة تشتغل لكن الحرارة تنزل ببطء، وترتفع في الطريق. للتجربة مع «اختبار التبريد».",
+    vin: "KMHCT41BAEU123456",
+    stored: [],
+    pending: [],
+    permanent: [],
+    batteryOff: 12.6,
+    displacementL: 1.4,
+    cooling: { radiatorEff: 0.45 },
+    live: (p, t, r) => base(p, t, r, {}),
   },
 ];
 
@@ -457,6 +486,40 @@ export class SimulatorTransport implements Transport {
   private rnd: () => number;
   public phase: Phase = "idle";
   public engineRunning = true;
+  /** cold-start thermal model (only while a cooling test runs) */
+  public thermal: { T: number; last: number; fanOn: boolean; accel: number; ac: boolean } | null = null;
+
+  /** Start the cooling test from a cold engine. Simulated time runs `accel` times faster. */
+  startColdTest(accel = 20, ambient = 22) {
+    this.thermal = { T: ambient, last: Date.now(), fanOn: false, accel, ac: false };
+  }
+  stopColdTest() {
+    this.thermal = null;
+  }
+
+  private thermalStep(): number {
+    const th = this.thermal!;
+    const cfg = { stuckOpen: false, fanWorks: true, radiatorEff: 1, openC: 88, ...this.scenario.cooling };
+    const now = Date.now();
+    let dtMin = (((now - th.last) / 1000) * th.accel) / 60;
+    th.last = now;
+    const amb = 22;
+    while (dtMin > 0) {
+      const step = Math.min(dtMin, 0.05);
+      dtMin -= step;
+      const drive = this.phase === "drive";
+      const heat = (drive ? 2.2 : 1) + (th.ac ? 0.4 : 0);
+      if (cfg.fanWorks) {
+        if (th.T >= 97) th.fanOn = true;
+        else if (th.T <= 92) th.fanOn = false;
+      } else th.fanOn = false;
+      const f = cfg.stuckOpen ? 2.2 : Math.max(0, Math.min(1, (th.T - cfg.openC) / 6));
+      const air = drive ? 2.5 : th.fanOn || th.ac ? 2 : 0.6;
+      const cool = cfg.radiatorEff * f * air * 5.6 * ((th.T - amb) / 60);
+      th.T = Math.min(118, th.T + (heat * 6 - cool) * step);
+    }
+    return Math.round(th.T * 10) / 10;
+  }
   private cleared = false;
   public latencyMs = 15;
   private headers = false;
@@ -629,6 +692,11 @@ export class SimulatorTransport implements Transport {
     if (cmd.startsWith("AT")) return "OK";
     const mode = cmd.slice(0, 2);
     const live = this.engineRunning ? sc.live(this.phase, this.now(), this.rnd) : { coolant: 30, iat: 28, baro: 100, map: 100, moduleVoltage: sc.batteryOff, fuelLevel: 55 };
+    if (this.thermal && this.engineRunning) {
+      live.coolant = this.thermalStep();
+      live.iat = 22;
+      live.runtime = 60;
+    }
 
     if (mode === "01") {
       const pid = parseInt(cmd.slice(2, 4), 16);

@@ -365,6 +365,8 @@ export default function App() {
               key={report.id}
               report={report}
               apiKey={apiKey}
+              elm={elm}
+              sim={sim}
               onChange={(r) => {
                 setReport(r);
                 setHistory(loadReports());

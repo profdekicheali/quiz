@@ -9,6 +9,9 @@ import { LocationMap, PartIcon, partFor } from "./parts";
 import { PhotoLocator } from "./PhotoLocator";
 import { PrintHeader } from "./PrintHeader";
 import { TopologySection } from "./Topology";
+import { CoolingTest } from "./CoolingTest";
+import type { Elm327 } from "../obd/elm327";
+import type { SimulatorTransport } from "../obd/simulator";
 import { ClientCard } from "./ClientCard";
 import { saveReport, getClientDraft, setClientDraft, type ClientInfo } from "../storage";
 
@@ -19,7 +22,7 @@ const SEV_FR = { critical: "Critique – arrêt", high: "Élevée", medium: "Moy
 const DIFF_FR: Record<string, string> = { سهل: "Facile", متوسط: "Moyen", صعب: "Difficile" };
 const FIND_ICON = { ok: "check", warn: "alert", bad: "alert", info: "list" } as const;
 
-export function Report({ report, apiKey, onChange }: { report: SavedReport; apiKey: string; onChange: (r: SavedReport) => void }) {
+export function Report({ report, apiKey, onChange, elm, sim }: { report: SavedReport; apiKey: string; onChange: (r: SavedReport) => void; elm?: Elm327 | null; sim?: SimulatorTransport | null }) {
   const { scan, result: r } = report;
   const [client, setClient] = useState<ClientInfo>(report.client ?? getClientDraft());
   const changeClient = (c: ClientInfo) => {
@@ -125,6 +128,8 @@ export function Report({ report, apiKey, onChange }: { report: SavedReport; apiK
         {report.mileage && <MileageSection m={report.mileage} />}
         {report.factory && <FactorySection f={report.factory} />}
       </div>
+
+      {(report.cooling || elm) && <CoolingTest elm={elm ?? null} sim={sim ?? null} report={report} onChange={onChange} />}
 
       {r.chains.length > 0 && (
         <Card icon="link" title="ترابط الأعطال" fr="Liens entre les défauts (cause → conséquence)">

@@ -6,6 +6,7 @@
 import type { SavedReport } from "../storage";
 import { CAUSE_FR } from "../i18n/fr";
 import { summarizeBody, type BodyMap } from "./body";
+import type { CoolingResult } from "./coolingTest";
 
 export type CheckValue = "good" | "fair" | "bad" | "unknown";
 
@@ -143,6 +144,7 @@ export interface PurchaseInput {
   /** VIN written on the carte grise */
   cgVin?: string;
   consumption?: Consumption;
+  cooling?: CoolingResult | null;
 }
 
 export interface PurchaseResult {
@@ -295,6 +297,17 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
     } else fuel = { ...fuel, level: "ok", ar: "استهلاك الوقود طبيعي", fr: "Consommation de carburant normale", detail: parts + "." };
   }
 
+  // ---- guided cooling test ----
+  const cool = input.cooling;
+  if (cool && cool.verdict.level !== "unknown") {
+    for (const it of cool.items) {
+      if (it.level === "bad") consPenalty += 8;
+      else if (it.level === "warn") consPenalty += 3;
+    }
+    if (cool.maxTemp >= 105) factors.push({ ar: `ارتفاع حرارة في اختبار التبريد (${cool.maxTemp}°C)`, fr: `Surchauffe au test (${cool.maxTemp} °C)`, k: 0.85 });
+    if (cool.items.some((x) => x.id === "air" && x.level === "warn")) factors.push({ ar: "علامات هواء/جوان رأس في اختبار التبريد", fr: "Signes air / joint de culasse au test", k: 0.85 });
+  }
+
   for (const c of CHECKLIST) if (c.engine && ck[c.id] === "bad") factors.push({ ar: c.ar, fr: c.fr, k: c.engine });
   for (const c of CHECKLIST) if (c.engine && ck[c.id] === "fair") factors.push({ ar: c.ar + " (متوسط)", fr: c.fr + " (moyen)", k: 1 - (1 - c.engine) / 2 });
   const expectedKm = Math.round(factors.reduce((a, x) => a * x.k, baseKm) / 1000) * 1000;
@@ -312,7 +325,8 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
   const sec = (id: string) => checkScore(CHECK_SECTIONS.find((x) => x.id === id)!.items.map((i) => i.id));
   const mix = (obd: number, chk: number | null) => (chk === null ? obd : Math.round((obd + chk) / 2));
   const consScore = (v: ConsumptionVerdict) => (v.level === "bad" ? 30 : v.level === "warn" ? 65 : v.level === "ok" ? 100 : null);
-  const engineChecks = [sec("engine"), sec("cooling"), consScore(oil), consScore(coolant)].filter((x): x is number => x !== null);
+  const coolScore = cool && cool.verdict.level !== "unknown" ? (cool.verdict.level === "bad" ? 30 : cool.verdict.level === "warn" ? 65 : 100) : null;
+  const engineChecks = [sec("engine"), sec("cooling"), consScore(oil), consScore(coolant), coolScore].filter((x): x is number => x !== null);
   const engineChk = engineChecks.length ? Math.round(engineChecks.reduce((a2, b2) => a2 + b2, 0) / engineChecks.length) : null;
   const scores: PurchaseResult["scores"] = [
     { id: "engine", ar: "المحرك والتبريد", fr: "Moteur et refroidissement", score: clamp(mix(Math.round(engineScore * (factors.length ? Math.min(...factors.map((x) => x.k)) * 0.5 + 0.5 : 1)), engineChk)) },
@@ -344,6 +358,11 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
   for (const c of CHECKLIST) {
     if (ck[c.id] === "bad") negatives.push({ ar: c.ar, fr: c.fr });
     else if (ck[c.id] === "good" && ["body", "rust", "noise", "gearbox", "clutch", "steering", "coolant_state"].includes(c.id)) positives.push({ ar: c.ar + ": جيد", fr: c.fr + " : bon" });
+  }
+  if (cool && cool.verdict.level !== "unknown") {
+    const bad = cool.items.filter((x) => x.level === "bad" || x.level === "warn");
+    if (bad.length) for (const x of bad) negatives.push({ ar: `اختبار التبريد: ${x.ar} ${x.level === "bad" ? "فيه عطل" : "يحتاج فحص"}`, fr: `Test refroidissement : ${x.fr} ${x.level === "bad" ? "en défaut" : "à contrôler"}` });
+    else positives.push({ ar: "اختبار التبريد: الثرموستات والمروحة والرادياتير سليمة", fr: "Test refroidissement : calorstat, ventilateur et radiateur corrects" });
   }
   for (const v of [oil, coolant, fuel]) {
     if (v.level === "bad" || v.level === "warn") negatives.push({ ar: v.ar, fr: v.fr });
