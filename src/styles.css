@@ -376,9 +376,9 @@ table.modules tr.has-dtc td:first-child { box-shadow: inset -4px 0 0 var(--bad);
 .km-row b, .kpi b { unicode-bidi: isolate; direction: ltr; display: inline-block; }
 
 /* ---------- body / paint ---------- */
-.body-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; align-items: start; }
+.body-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
 .body-wrap { background: var(--card-2); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
-.body-svg { width: 100%; height: auto; display: block; max-width: 260px; margin: 0 auto; }
+.body-svg { width: 100%; height: auto; display: block; max-width: 340px; margin: 0 auto; }
 .body-panel { fill: var(--card); stroke: var(--muted); stroke-width: 1.4; transition: fill 0.15s; }
 .body-panel.tappable { cursor: pointer; }
 .body-panel.tappable:hover { stroke: var(--accent); stroke-width: 2.2; }
@@ -392,8 +392,11 @@ table.modules tr.has-dtc td:first-child { box-shadow: inset -4px 0 0 var(--bad);
 .legend .chip { display: inline-flex; align-items: center; }
 @media (max-width: 760px) { .body-grid { grid-template-columns: 1fr; } }
 @media print {
-  .body-grid { grid-template-columns: 1fr 300px; }
-  .body-svg { max-width: 300px; }
+  /* the car drawing takes half an A4 sheet */
+  .body-grid { grid-template-columns: 1fr; gap: 8px; }
+  .body-wrap { order: -1; padding: 6mm 0; background: none; border: none; }
+  .body-svg { max-width: none; width: auto; height: 135mm; }
+  .body-label { font-size: 15px; }
   .legend .chip.sel { background: var(--card-2); border-color: var(--line); color: var(--text); }
   .legend .chip.sel .bi .fr { color: var(--muted); }
 }
