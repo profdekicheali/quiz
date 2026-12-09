@@ -62,6 +62,10 @@ describe("full road test", () => {
     expect(lvl(r, "clutch")).toBe("bad");
     expect(lvl(r, "consumption")).toBe("ok");
   });
+  it("a mark during a clutch slip says so", async () => {
+    const { r } = await drive("clutch_slip", [122]);
+    expect(r.marks[0].findings.join(" ")).toContain("انزلاق الكلتش");
+  });
   it("a mark during the hard pull reports what was abnormal at that moment", async () => {
     const { r } = await drive("crdi_boost", [125]);
     expect(r.marks[0].findings.join(" ")).toContain("التيربو");

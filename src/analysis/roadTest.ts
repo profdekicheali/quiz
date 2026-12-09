@@ -239,6 +239,7 @@ export function analyzeRoad(s: RoadSample[], o: { fuel: "gasoline" | "diesel"; d
   } else sections.push(sec("consumption", "unknown", meter.supported === false ? "السيارة لا تعطي استهلاك الوقود عبر OBD." : "المسافة أقل من 1 كم."));
 
   // ---------- marks: what was abnormal at that moment ----------
+  const slipAll = clutchSlipEvents(s, st);
   const marks: RoadMark[] = (o.marks ?? []).map((t) => {
     const near = s.filter((x) => Math.abs(x.t - t) <= 3);
     const f: string[] = [];
@@ -252,8 +253,7 @@ export function analyzeRoad(s: RoadSample[], o: { fuel: "gasoline" | "diesel"; d
       if (w.moduleVoltage !== undefined && w.moduleVoltage < 12.5) f.push(`هبوط الجهد ${r1(w.moduleVoltage)} V`);
       if (w.coolant !== undefined && w.coolant >= 105) f.push(`حرارة ${Math.round(w.coolant)}°C`);
     }
-    const slip = clutchSlipEvents(near, classify(near));
-    if (slip.length) f.push("انزلاق الكلتش");
+    if (o.manual && slipAll.some((e) => Math.abs(e.t - t) <= 6)) f.push("انزلاق الكلتش: الدورات ارتفعت والسرعة لم تتبعها");
     const values = [
       v.speed !== undefined && `${Math.round(v.speed)} km/h`,
       v.rpm !== undefined && `${Math.round(v.rpm)} rpm`,
