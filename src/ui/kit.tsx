@@ -65,6 +65,7 @@ const PATHS: Record<string, ReactNode> = {
       <circle cx="12" cy="13" r="3.5" />
     </g>
   ),
+  edit: <path {...S} d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />,
   list: <path {...S} d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
   tool: <path {...S} d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" />,
   print: <path {...S} d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2M6 14h12v7H6z" />,

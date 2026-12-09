@@ -538,3 +538,8 @@ table.modules tr.has-dtc td:first-child { box-shadow: inset -4px 0 0 var(--bad);
 .tag.state-accel { background: var(--accent); color: #fff; border-color: transparent; }
 .tag.state-cruise { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
 .tag.state-overrun { background: var(--info-soft); color: var(--info); border-color: transparent; }
+
+/* manual entry */
+.manual-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+.manual-grid > * { min-width: 0; }
+textarea { min-height: 110px; resize: vertical; font-family: ui-monospace, monospace; }

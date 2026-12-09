@@ -16,6 +16,7 @@ import { Bi, Btn, Card, Ico } from "./ui/kit";
 import { createHost } from "./agent/host";
 import type { Answer } from "./agent/agent";
 import { diagnose } from "./session";
+import { ManualEntry } from "./ui/ManualEntry";
 import { getPref, loadReports, deleteReport, setPref, type SavedReport } from "./storage";
 
 type Tab = "scan" | "purchase" | "agent" | "report" | "live" | "workshop" | "settings";
@@ -340,6 +341,18 @@ export default function App() {
                 </div>
                 {progressBar}
               </Card>
+
+              <ManualEntry
+                fuel={fuel}
+                displacementL={parseFloat(displacement) || 2.0}
+                label={label}
+                symptoms={symptoms}
+                onDone={(r) => {
+                  setReport(r);
+                  setHistory(loadReports());
+                  setTab("report");
+                }}
+              />
             </div>
           )}
 
