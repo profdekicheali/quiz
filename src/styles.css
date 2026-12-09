@@ -391,7 +391,12 @@ table.modules tr.has-dtc td:first-child { box-shadow: inset -4px 0 0 var(--bad);
 .swatch { display: inline-grid; place-items: center; width: 20px; height: 20px; font-size: 11px; font-weight: 700; color: #fff; border-radius: 5px; border: 1px solid var(--line); margin-inline-end: 6px; vertical-align: middle; flex-shrink: 0; }
 .legend .chip { display: inline-flex; align-items: center; }
 @media (max-width: 760px) { .body-grid { grid-template-columns: 1fr; } }
-@media print { .body-grid { grid-template-columns: 1fr 220px; } }
+@media print {
+  .body-grid { grid-template-columns: 1fr 300px; }
+  .body-svg { max-width: 300px; }
+  .legend .chip.sel { background: var(--card-2); border-color: var(--line); color: var(--text); }
+  .legend .chip.sel .bi .fr { color: var(--muted); }
+}
 
 /* ---------- client & print header ---------- */
 .client-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
