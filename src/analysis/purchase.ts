@@ -9,19 +9,117 @@ import { summarizeBody, type BodyMap } from "./body";
 
 export type CheckValue = "good" | "fair" | "bad" | "unknown";
 
-export const CHECKLIST: { id: string; ar: string; fr: string; engine?: number }[] = [
-  { id: "body", ar: "الهيكل والصدمات (آثار حادث، طلاء)", fr: "Carrosserie (accident, peinture)" },
-  { id: "rust", ar: "الصدأ (الأرضية، الأبواب، الشاصي)", fr: "Rouille (plancher, portes, châssis)" },
-  { id: "leaks", ar: "تسريبات زيت أو ماء أو مازوت", fr: "Fuites d'huile, d'eau ou de gasoil", engine: 0.9 },
-  { id: "smoke", ar: "الدخان عند التشغيل والتسارع", fr: "Fumée au démarrage et à l'accélération", engine: 0.8 },
-  { id: "noise", ar: "صوت المحرك (طقطقة، صفير، رجفة)", fr: "Bruit moteur (claquement, sifflement, vibrations)", engine: 0.75 },
-  { id: "oil", ar: "حالة الزيت (لون، مستوى، مايونيز تحت الغطاء)", fr: "État de l'huile (couleur, niveau, mayonnaise)", engine: 0.8 },
-  { id: "gearbox", ar: "ناقل الحركة والكلتش", fr: "Boîte de vitesses et embrayage" },
-  { id: "suspension", ar: "التعليق والتوجيه والفرامل", fr: "Suspension, direction et freins" },
-  { id: "tyres", ar: "الإطارات", fr: "Pneus" },
-  { id: "electric", ar: "المكيف والكهرباء والزجاج", fr: "Climatisation, électricité, vitres" },
-  { id: "interior", ar: "الداخل والمقاعد (تآكل يدل على كيلومتراج)", fr: "Intérieur et sièges (usure révélatrice du km)" },
+export interface CheckItem {
+  id: string;
+  ar: string;
+  fr: string;
+  /** multiplier applied to engine life when bad */
+  engine?: number;
+  /** recommendation penalty when bad (fair = a third) */
+  weight?: number;
+}
+
+export const CHECK_SECTIONS: { id: string; ar: string; fr: string; items: CheckItem[] }[] = [
+  {
+    id: "engine", ar: "المحرك", fr: "Moteur",
+    items: [
+      { id: "noise", ar: "صوت المحرك (طقطقة، صفير، رجفة)", fr: "Bruit moteur (claquement, sifflement, vibrations)", engine: 0.75, weight: 9 },
+      { id: "cold_start", ar: "التشغيل على البارد", fr: "Démarrage à froid", engine: 0.9, weight: 5 },
+      { id: "smoke", ar: "الدخان عند التشغيل والتسارع", fr: "Fumée au démarrage et à l'accélération", engine: 0.8, weight: 8 },
+      { id: "oil", ar: "حالة الزيت (لون، مستوى، مايونيز تحت الغطاء)", fr: "État de l'huile (couleur, niveau, mayonnaise)", engine: 0.8, weight: 8 },
+      { id: "leaks", ar: "تسريبات زيت تحت المحرك", fr: "Fuites d'huile sous le moteur", engine: 0.9, weight: 5 },
+      { id: "mounts", ar: "كراسي المحرك (supports moteur)", fr: "Supports moteur", weight: 3 },
+      { id: "timing_service", ar: "سير أو سلسلة التوقيت (آخر تغيير معروف؟)", fr: "Courroie / chaîne de distribution (dernier remplacement)", weight: 5 },
+    ],
+  },
+  {
+    id: "cooling", ar: "التبريد", fr: "Refroidissement",
+    items: [
+      { id: "coolant_state", ar: "سائل التبريد (اللون، آثار زيت، فقاعات)", fr: "Liquide de refroidissement (couleur, traces d'huile, bulles)", engine: 0.8, weight: 8 },
+      { id: "cooling_fan", ar: "مروحة الرادياتير تشتغل", fr: "Le ventilateur se déclenche", weight: 4 },
+      { id: "hoses", ar: "خراطيم الماء والرادياتير", fr: "Durites et radiateur", weight: 3 },
+    ],
+  },
+  {
+    id: "transmission", ar: "ناقل الحركة", fr: "Transmission",
+    items: [
+      { id: "gearbox", ar: "النقلات (سهولة، صوت، تقطيع)", fr: "Passage des vitesses (dureté, bruit, à-coups)", weight: 9 },
+      { id: "clutch", ar: "الكلتش (انزلاق، ثقل، صوت الرولمان)", fr: "Embrayage (patinage, dureté, butée)", weight: 6 },
+      { id: "cv_joints", ar: "الكاردانات (طقطقة عند الدوران)", fr: "Cardans (claquement en braquage)", weight: 4 },
+    ],
+  },
+  {
+    id: "suspension", ar: "السيسبونسيو والتوجيه", fr: "Suspension et direction",
+    items: [
+      { id: "shocks", ar: "الأمورتيسورات (amortisseurs)", fr: "Amortisseurs", weight: 4 },
+      { id: "silentblocs", ar: "السيلونبلوك والكاوتشوك (silentblocs)", fr: "Silentblocs", weight: 3 },
+      { id: "ball_joints", ar: "الروتيلات والبيليتات (rotules, biellettes)", fr: "Rotules et biellettes", weight: 4 },
+      { id: "steering", ar: "التوجيه (لعب، صوت، ثقل، الكريمايير)", fr: "Direction (jeu, bruit, crémaillère)", weight: 5 },
+      { id: "wheel_bearings", ar: "الرولمان (صوت في السرعة)", fr: "Roulements de roue", weight: 3 },
+      { id: "alignment", ar: "البارالليزم (السيارة تميل لجهة)", fr: "Parallélisme (le véhicule tire)", weight: 2 },
+    ],
+  },
+  {
+    id: "brakes", ar: "الفرامل والإطارات", fr: "Freins et pneus",
+    items: [
+      { id: "pads_discs", ar: "الفحمات والديسك (plaquettes, disques)", fr: "Plaquettes et disques", weight: 3 },
+      { id: "brake_test", ar: "الفرامل في التجربة (رجفة، ميلان)", fr: "Freinage à l'essai (vibrations, tirage)", weight: 5 },
+      { id: "handbrake", ar: "فرامل اليد", fr: "Frein à main", weight: 2 },
+      { id: "tyres", ar: "الإطارات (التآكل، العمر)", fr: "Pneus (usure, âge)", weight: 2 },
+    ],
+  },
+  {
+    id: "electrical", ar: "الكهرباء والراحة", fr: "Électricité et confort",
+    items: [
+      { id: "dash_lights", ar: "لمبات التحذير في العدادات", fr: "Voyants au tableau de bord", weight: 5 },
+      { id: "ac", ar: "المكيف (climatisation)", fr: "Climatisation", weight: 3 },
+      { id: "lights", ar: "الأضواء", fr: "Éclairage", weight: 1 },
+      { id: "electric", ar: "الزجاج الكهربائي والأقفال والمرايا", fr: "Lève-vitres, verrouillage, rétroviseurs", weight: 2 },
+    ],
+  },
+  {
+    id: "exhaust", ar: "العادم", fr: "Échappement",
+    items: [
+      { id: "exhaust", ar: "العادم (تسريب، صوت، صدأ)", fr: "Échappement (fuite, bruit, rouille)", weight: 3 },
+      { id: "fuel_leak", ar: "تسريب أو رائحة وقود", fr: "Fuite ou odeur de carburant", weight: 6 },
+    ],
+  },
+  {
+    id: "body", ar: "الهيكل والداخل", fr: "Carrosserie et intérieur",
+    items: [
+      { id: "body", ar: "الهيكل والصدمات (آثار حادث)", fr: "Carrosserie (traces d'accident)", weight: 6 },
+      { id: "rust", ar: "الصدأ (الأرضية، الأبواب، الشاصي)", fr: "Rouille (plancher, portes, châssis)", weight: 6 },
+      { id: "glass", ar: "الزجاج الأمامي (شقوق)", fr: "Pare-brise (fissures)", weight: 2 },
+      { id: "interior", ar: "الداخل والمقاعد (تآكل يدل على كيلومتراج)", fr: "Intérieur et sièges (usure révélatrice du km)", weight: 3 },
+    ],
+  },
+  {
+    id: "road", ar: "تجربة الطريق", fr: "Essai routier",
+    items: [
+      { id: "power", ar: "العزم والسحب", fr: "Puissance / reprises", engine: 0.9, weight: 5 },
+      { id: "vibration", ar: "رجفة في السرعة العالية", fr: "Vibrations à vitesse élevée", weight: 3 },
+      { id: "road_noise", ar: "أصوات أثناء السير (طقطقة، صفير)", fr: "Bruits en roulant", weight: 3 },
+    ],
+  },
 ];
+
+export const CHECKLIST: CheckItem[] = CHECK_SECTIONS.flatMap((s) => s.items);
+
+/** What the owner says about consumption (asked by the mechanic). */
+export interface Consumption {
+  /** litres of oil added per 1000 km */
+  oilPer1000?: number;
+  coolant?: "none" | "some" | "often";
+  /** owner-declared mixed fuel consumption, L/100 km */
+  fuelL100?: number;
+}
+
+export interface ConsumptionVerdict {
+  level: "ok" | "warn" | "bad" | "unknown";
+  ar: string;
+  fr: string;
+  detail?: string;
+}
 
 export interface PurchaseInput {
   checklist: Record<string, CheckValue>;
@@ -29,6 +127,7 @@ export interface PurchaseInput {
   body?: BodyMap;
   /** VIN written on the carte grise */
   cgVin?: string;
+  consumption?: Consumption;
 }
 
 export interface PurchaseResult {
@@ -46,6 +145,11 @@ export interface PurchaseResult {
   negatives: { ar: string; fr: string }[];
   repairs: { ar: string; fr: string; cost: [number, number] }[];
   repairTotal: [number, number];
+  consumption: {
+    oil: ConsumptionVerdict;
+    coolant: ConsumptionVerdict;
+    fuel: ConsumptionVerdict & { declared?: number; expected: number; idleLh: number | null; idleExpected: number };
+  };
 }
 
 const clamp = (v: number, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -100,6 +204,64 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
   f(scan.symptoms.includes("white_smoke"), 0.8, "دخان أبيض كثيف", "Fumée blanche épaisse");
   f(prob("injector_leakoff") > 0.3, 0.95, "بخاخات تسرّب", "Injecteurs qui fuient");
   f(prob("turbo_worn") > 0.3, 0.95, "تيربو متآكل", "Turbo usé");
+  // ---- consumption (owner's answers + idle measurement) ----
+  const cons = input.consumption ?? {};
+  let consPenalty = 0;
+  let oil: ConsumptionVerdict = { level: "unknown", ar: "لم يُسأل", fr: "Non renseigné" };
+  if (cons.oilPer1000 !== undefined && !Number.isNaN(cons.oilPer1000)) {
+    const v = cons.oilPer1000;
+    if (v > 0.5) {
+      oil = { level: "bad", ar: `يستهلك الزيت بكثرة (${v} لتر/1000 كم)`, fr: `Forte consommation d'huile (${v} L/1000 km)`, detail: "حلقات أو صمامات أو تيربو أو PCV. افحص الدخان الأزرق والبواجي واختبار الضغط." };
+      factors.push({ ar: "استهلاك زيت كبير", fr: "Forte consommation d'huile", k: 0.7 });
+      consPenalty += 12;
+    } else if (v > 0.25) {
+      oil = { level: "warn", ar: `استهلاك زيت ملحوظ (${v} لتر/1000 كم)`, fr: `Consommation d'huile notable (${v} L/1000 km)` };
+      factors.push({ ar: "استهلاك زيت ملحوظ", fr: "Consommation d'huile notable", k: 0.88 });
+      consPenalty += 5;
+    } else oil = { level: "ok", ar: `استهلاك الزيت طبيعي (${v} لتر/1000 كم)`, fr: `Consommation d'huile normale (${v} L/1000 km)` };
+  }
+  let coolant: ConsumptionVerdict = { level: "unknown", ar: "لم يُسأل", fr: "Non renseigné" };
+  if (cons.coolant === "often") {
+    const gasket = scan.symptoms.includes("white_smoke") || ck.oil === "bad" || ck.coolant_state === "bad";
+    coolant = {
+      level: "bad",
+      ar: gasket ? "نقص الماء متكرر مع علامات جوان رأس" : "نقص الماء متكرر",
+      fr: gasket ? "Perte de liquide fréquente + signes de joint de culasse" : "Perte de liquide fréquente",
+      detail: "ابحث عن تسريب خارجي أولًا (خراطيم، رادياتير، مضخة ماء). إن لم يوجد: اختبار CO2 في خزان الماء واختبار ضغط التبريد لكشف جوان الرأس.",
+    };
+    factors.push({ ar: "نقص ماء متكرر", fr: "Perte de liquide de refroidissement", k: gasket ? 0.6 : 0.8 });
+    consPenalty += gasket ? 20 : 10;
+  } else if (cons.coolant === "some") {
+    coolant = { level: "warn", ar: "نقص ماء أحيانًا", fr: "Perte de liquide occasionnelle", detail: "افحص الخراطيم وغطاء الخزان، وراقب المستوى بعد أسبوع." };
+    factors.push({ ar: "نقص ماء أحيانًا", fr: "Perte de liquide occasionnelle", k: 0.93 });
+    consPenalty += 4;
+  } else if (cons.coolant === "none") coolant = { level: "ok", ar: "لا يوجد نقص في الماء", fr: "Pas de perte de liquide" };
+
+  const diesel = scan.vehicle.fuel === "diesel";
+  const expectedL100 = Math.round((diesel ? 3.5 + 1.2 * disp : 4.5 + 1.6 * disp) * 10) / 10;
+  const idleExpected = Math.round((diesel ? 0.25 * disp + 0.2 : 0.35 * disp + 0.25) * 100) / 100;
+  const idleSamples = scan.samples.filter((x) => (x.v.rpm ?? 0) > 400 && (x.v.rpm ?? 0) < 1200);
+  const rates = idleSamples
+    .map((x) => (x.v.fuelRate !== undefined ? x.v.fuelRate : !diesel && x.v.maf !== undefined ? (x.v.maf * 3600) / (14.7 * 745) : undefined))
+    .filter((v): v is number => v !== undefined);
+  const idleLh = rates.length ? Math.round((rates.reduce((a2, b2) => a2 + b2, 0) / rates.length) * 100) / 100 : null;
+  let fuel: PurchaseResult["consumption"]["fuel"] = { level: "unknown", ar: "لم يُقَس", fr: "Non mesuré", expected: expectedL100, idleLh, idleExpected, declared: cons.fuelL100 };
+  const fuelReasons = result.causes.filter((c) => ["injector_leak", "o2_upstream", "thermostat", "ect_sensor", "evap_purge", "injector_leakoff", "dpf_clogged", "maf_dirty"].includes(c.id) && c.probability > 0.3).map((c) => c.name);
+  const ratioIdle = idleLh !== null ? idleLh / idleExpected : null;
+  const ratioDecl = cons.fuelL100 ? cons.fuelL100 / expectedL100 : null;
+  const worst = Math.max(ratioIdle ?? 0, ratioDecl ?? 0);
+  if (ratioIdle !== null || ratioDecl !== null) {
+    const parts = [ratioDecl !== null && `يقول صاحبها ${cons.fuelL100} ل/100 كم (المتوقع حوالي ${expectedL100})`, idleLh !== null && `المقاس في الخمول ${idleLh} ل/ساعة (المتوقع حوالي ${idleExpected})`].filter(Boolean).join("، ");
+    const why = fuelReasons.length ? ` أسباب محتملة من الفحص: ${fuelReasons.join("، ")}.` : "";
+    if (worst > 1.6) {
+      fuel = { ...fuel, level: "bad", ar: "استهلاك وقود مرتفع جدًا", fr: "Consommation de carburant très élevée", detail: parts + "." + why };
+      consPenalty += 6;
+    } else if (worst > 1.3) {
+      fuel = { ...fuel, level: "warn", ar: "استهلاك وقود أعلى من المعتاد", fr: "Consommation de carburant élevée", detail: parts + "." + why };
+      consPenalty += 3;
+    } else fuel = { ...fuel, level: "ok", ar: "استهلاك الوقود طبيعي", fr: "Consommation de carburant normale", detail: parts + "." };
+  }
+
   for (const c of CHECKLIST) if (c.engine && ck[c.id] === "bad") factors.push({ ar: c.ar, fr: c.fr, k: c.engine });
   for (const c of CHECKLIST) if (c.engine && ck[c.id] === "fair") factors.push({ ar: c.ar + " (متوسط)", fr: c.fr + " (moyen)", k: 1 - (1 - c.engine) / 2 });
   const expectedKm = Math.round(factors.reduce((a, x) => a * x.k, baseKm) / 1000) * 1000;
@@ -114,13 +276,20 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
     return Math.round(vals.reduce((a, v) => a + (v === "good" ? 100 : v === "fair" ? 60 : 20), 0) / vals.length);
   };
   const engineScore = Math.round(Math.min(sys("fuel"), sys("ignition"), sys("air"), sys("timing"), sys("cooling")) * 0.6 + (usedPct !== null ? 100 - usedPct : 70) * 0.4);
+  const sec = (id: string) => checkScore(CHECK_SECTIONS.find((x) => x.id === id)!.items.map((i) => i.id));
+  const mix = (obd: number, chk: number | null) => (chk === null ? obd : Math.round((obd + chk) / 2));
+  const consScore = (v: ConsumptionVerdict) => (v.level === "bad" ? 30 : v.level === "warn" ? 65 : v.level === "ok" ? 100 : null);
+  const engineChecks = [sec("engine"), sec("cooling"), consScore(oil), consScore(coolant)].filter((x): x is number => x !== null);
+  const engineChk = engineChecks.length ? Math.round(engineChecks.reduce((a2, b2) => a2 + b2, 0) / engineChecks.length) : null;
   const scores: PurchaseResult["scores"] = [
-    { id: "engine", ar: "المحرك", fr: "Moteur", score: clamp(Math.round(engineScore * (factors.length ? Math.min(...factors.map((x) => x.k)) * 0.5 + 0.5 : 1))) },
-    { id: "gearbox", ar: "ناقل الحركة", fr: "Boîte de vitesses", score: Math.round((sys("transmission") + (checkScore(["gearbox"]) ?? sys("transmission"))) / 2) },
-    { id: "electric", ar: "الكهرباء والعقول", fr: "Électricité et calculateurs", score: Math.round((Math.min(sys("electrical"), sys("network"), sys("sensors")) + (checkScore(["electric"]) ?? 100)) / 2) },
-    { id: "emissions", ar: "العادم والانبعاثات", fr: "Échappement / dépollution", score: sys("emissions") },
-    { id: "body", ar: "الهيكل والشاصي", fr: "Carrosserie et châssis", score: checkScore(["body", "rust", "suspension", "tyres"]) ?? sys("chassis") },
-    { id: "interior", ar: "الداخل", fr: "Intérieur", score: checkScore(["interior"]) ?? 80 },
+    { id: "engine", ar: "المحرك والتبريد", fr: "Moteur et refroidissement", score: clamp(mix(Math.round(engineScore * (factors.length ? Math.min(...factors.map((x) => x.k)) * 0.5 + 0.5 : 1)), engineChk)) },
+    { id: "gearbox", ar: "ناقل الحركة والكلتش", fr: "Boîte et embrayage", score: mix(sys("transmission"), sec("transmission")) },
+    { id: "suspension", ar: "السيسبونسيو والتوجيه", fr: "Suspension et direction", score: mix(sys("chassis"), sec("suspension")) },
+    { id: "brakes", ar: "الفرامل والإطارات", fr: "Freins et pneus", score: sec("brakes") ?? sys("chassis") },
+    { id: "electric", ar: "الكهرباء والعقول", fr: "Électricité et calculateurs", score: mix(Math.min(sys("electrical"), sys("network"), sys("sensors")), sec("electrical")) },
+    { id: "emissions", ar: "العادم والانبعاثات والوقود", fr: "Échappement, dépollution, carburant", score: clamp(mix(Math.min(sys("emissions"), sys("fuel")), sec("exhaust")) - (fuel.level === "bad" ? 20 : fuel.level === "warn" ? 10 : 0)) },
+    { id: "body", ar: "الهيكل والداخل", fr: "Carrosserie et intérieur", score: sec("body") ?? 85 },
+    { id: "road", ar: "تجربة الطريق", fr: "Essai routier", score: sec("road") ?? 85 },
   ];
 
   // ---- repairs needed ----
@@ -140,7 +309,11 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
   if (result.verdict.level === "safe" && result.healthScore >= 85) positives.push({ ar: `صحة ميكانيكية جيدة (${result.healthScore}/100)`, fr: `Bon état mécanique (${result.healthScore}/100)` });
   for (const c of CHECKLIST) {
     if (ck[c.id] === "bad") negatives.push({ ar: c.ar, fr: c.fr });
-    else if (ck[c.id] === "good" && ["body", "rust", "leaks", "noise", "gearbox"].includes(c.id)) positives.push({ ar: c.ar + ": جيد", fr: c.fr + " : bon" });
+    else if (ck[c.id] === "good" && ["body", "rust", "noise", "gearbox", "clutch", "steering", "coolant_state"].includes(c.id)) positives.push({ ar: c.ar + ": جيد", fr: c.fr + " : bon" });
+  }
+  for (const v of [oil, coolant, fuel]) {
+    if (v.level === "bad" || v.level === "warn") negatives.push({ ar: v.ar, fr: v.fr });
+    else if (v.level === "ok") positives.push({ ar: v.ar, fr: v.fr });
   }
   if (remainingKm !== null && usedPct !== null && usedPct < 50) positives.push({ ar: `المحرك في النصف الأول من عمره تقديريًا (${usedPct}%)`, fr: `Moteur dans la première moitié de sa vie (≈${usedPct} %)` });
   if (usedPct !== null && usedPct >= 80) negatives.push({ ar: `المحرك استهلك حوالي ${usedPct}% من عمره التقديري`, fr: `Moteur ≈${usedPct} % de sa durée de vie estimée` });
@@ -173,7 +346,8 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
   for (const x of factory ?? []) if (x.status === "bad") rec -= /هيكل/.test(x.title) ? 15 : 10;
   if (usedPct !== null) rec -= usedPct >= 80 ? 20 : usedPct >= 60 ? 10 : 0;
   rec -= { stop: 25, caution: 10, safe: 0 }[result.verdict.level];
-  for (const c of CHECKLIST) rec -= ck[c.id] === "bad" ? 6 : ck[c.id] === "fair" ? 2 : 0;
+  for (const c of CHECKLIST) rec -= ck[c.id] === "bad" ? c.weight ?? 5 : ck[c.id] === "fair" ? Math.round((c.weight ?? 5) / 3) : 0;
+  rec -= consPenalty;
   if (ageYears !== null && ageYears > 15) rec -= 5;
   rec -= body.penalty;
   if (papersMismatch) rec -= 25;
@@ -185,7 +359,7 @@ export function analyzePurchase(rep: SavedReport, input: PurchaseInput): Purchas
         ? { level: "negotiate", ar: "اشترِ بعد التفاوض أو الإصلاح", fr: "Acheter après négociation / réparation" }
         : { level: "avoid", ar: "لا أنصح بالشراء", fr: "Achat déconseillé" };
 
-  return { recommendation, verdict, realKm, displayedKm, mileageTrust, year, ageYears, kmPerYear, engineLife: { baseKm, expectedKm, remainingKm, usedPct, factors }, scores, positives, negatives, repairs, repairTotal };
+  return { recommendation, verdict, realKm, displayedKm, mileageTrust, year, ageYears, kmPerYear, engineLife: { baseKm, expectedKm, remainingKm, usedPct, factors }, scores, positives, negatives, repairs, repairTotal, consumption: { oil, coolant, fuel } };
 }
 
 function fmt(n: number | null | undefined) {

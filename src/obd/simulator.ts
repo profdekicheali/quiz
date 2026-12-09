@@ -75,6 +75,7 @@ function diesel(
     egrCmd,
     egrError,
     dpfDelta: dpf,
+    fuelRate: high ? 2.6 + noise(rnd, 0.1) : 0.72 + noise(rnd, 0.03),
     moduleVoltage: (o.volts ?? 14.2) + noise(rnd, 0.05),
     runtime: 1500 + t / 1000,
     fuelLevel: 40,
@@ -360,6 +361,8 @@ function encodePid(key: LiveKey, v: number): string {
       return hex((v * 255) / 100);
     case "egrError":
       return hex((v * 128) / 100 + 128);
+    case "fuelRate":
+      return u16hex(v * 20);
     case "odometer": {
       const n = Math.round(v * 10);
       return hex((n >>> 24) & 0xff) + hex((n >> 16) & 0xff) + hex((n >> 8) & 0xff) + hex(n & 0xff);

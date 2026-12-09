@@ -4,7 +4,7 @@ import type { Phase, Sample, ScanData } from "./types";
 
 export const SCAN_KEYS: LiveKey[] = ["rpm", "speed", "load", "throttle", "coolant", "iat", "map", "maf", "stft1", "ltft1", "stft2", "ltft2", "timing", "o2b1s1", "o2b1s2", "moduleVoltage", "runtime"];
 const O2_KEYS: LiveKey[] = ["o2b1s1", "o2b1s2", "rpm"];
-export const DIESEL_KEYS: LiveKey[] = ["rpm", "speed", "load", "throttle", "coolant", "iat", "map", "maf", "railCmd", "railAct", "boostCmd", "boostAct", "egrCmd", "egrError", "dpfDelta", "moduleVoltage", "runtime"];
+export const DIESEL_KEYS: LiveKey[] = ["rpm", "speed", "load", "throttle", "coolant", "iat", "map", "maf", "railCmd", "railAct", "boostCmd", "boostAct", "egrCmd", "egrError", "dpfDelta", "fuelRate", "moduleVoltage", "runtime"];
 
 export interface ScanOptions {
   deep: boolean;

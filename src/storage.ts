@@ -26,7 +26,13 @@ export interface SavedReport {
   ai?: string;
   agentDiagnosis?: Diagnosis;
   client?: ClientInfo;
-  purchase?: { checklist: Record<string, "good" | "fair" | "bad" | "unknown">; notes?: string; buyer?: string; body?: Record<string, "original" | "repainted" | "putty" | "replaced" | "dent" | "scratch"> };
+  purchase?: {
+    checklist: Record<string, "good" | "fair" | "bad" | "unknown">;
+    notes?: string;
+    buyer?: string;
+    body?: Record<string, "original" | "repainted" | "putty" | "replaced" | "dent" | "scratch">;
+    consumption?: { oilPer1000?: number; coolant?: "none" | "some" | "often"; fuelL100?: number };
+  };
 }
 
 const KEY = "obd.reports.v1";

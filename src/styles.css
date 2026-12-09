@@ -462,3 +462,21 @@ table.modules tr.has-dtc td:first-child { box-shadow: inset -4px 0 0 var(--bad);
 .mc-name { font-size: 0.78rem; color: var(--muted); }
 .mc-val b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 .mc-val small { grid-column: 2; }
+
+/* ---------- checklist sections & consumption ---------- */
+.ck-sec { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; background: var(--card); overflow: hidden; }
+.ck-sec summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; font-weight: 700; background: var(--card-2); list-style: none; }
+.ck-sec summary::-webkit-details-marker { display: none; }
+.ck-sec summary::after { content: "▾"; color: var(--muted); }
+.ck-sec[open] summary::after { content: "▴"; }
+.ck-sec .checklist { padding: 0 14px; }
+.ck-count { display: inline-flex; gap: 8px; align-items: center; margin-inline-start: auto; font-weight: 600; color: var(--muted); font-size: 0.85rem; }
+.cons-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.cons-item { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card-2); }
+.cons-v { padding: 8px 10px; border-radius: 10px; font-size: 0.86rem; }
+.cons-v.ok { background: var(--ok-soft); color: var(--ok); }
+.cons-v.warn { background: var(--warn-soft); color: var(--warn); }
+.cons-v.bad { background: var(--bad-soft); color: var(--bad); }
+.cons-v .muted { color: inherit; opacity: 0.85; margin-top: 4px; }
+@media (max-width: 760px) { .cons-grid { grid-template-columns: 1fr; } }
+@media print { .ck-sec { break-inside: avoid; } .ck-row.empty { display: none; } .ck-sec:not([open]) .checklist { display: block; } }

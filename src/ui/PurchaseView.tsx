@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { SavedReport } from "../storage";
 import { saveReport } from "../storage";
-import { analyzePurchase, CHECKLIST, type CheckValue } from "../analysis/purchase";
+import { analyzePurchase, CHECK_SECTIONS, type CheckValue, type Consumption, type ConsumptionVerdict } from "../analysis/purchase";
 import { Bi, Btn, Card, Ico } from "./kit";
 import { getPref, setPref, getClientDraft, setClientDraft, type ClientInfo } from "../storage";
 import { ClientCard } from "./ClientCard";
@@ -27,15 +27,16 @@ function loadDraft(): BodyMap {
 
 export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey }: { report: SavedReport | null; canRun: boolean; busy: boolean; onRun: () => void; onChange: (r: SavedReport) => void; apiKey: string }) {
   const [checklist, setChecklist] = useState<Record<string, CheckValue>>(report?.purchase?.checklist ?? {});
+  const [consumption, setConsumption] = useState<Consumption>(report?.purchase?.consumption ?? {});
   const [notes, setNotes] = useState(report?.purchase?.notes ?? "");
   const [body, setBody] = useState<BodyMap>(report?.purchase?.body ?? loadDraft());
   const [client, setClient] = useState<ClientInfo>(report?.client ?? getClientDraft());
-  const p = useMemo(() => (report ? analyzePurchase(report, { checklist, notes, body, cgVin: client.cgVin }) : null), [report, checklist, notes, body, client.cgVin]);
+  const p = useMemo(() => (report ? analyzePurchase(report, { checklist, notes, body, cgVin: client.cgVin, consumption }) : null), [report, checklist, notes, body, client.cgVin, consumption]);
   const changeClient = (c: ClientInfo) => {
     setClient(c);
     setClientDraft(c);
     if (report) {
-      const r = { ...report, client: c, purchase: { checklist, notes, body } };
+      const r = { ...report, client: c, purchase: { checklist, notes, body, consumption } };
       saveReport(r);
       onChange(r);
     }
@@ -44,7 +45,16 @@ export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey }: 
     setBody(m);
     setPref("bodyDraft", JSON.stringify(m));
     if (report) {
-      const r = { ...report, client, purchase: { checklist, notes, body: m } };
+      const r = { ...report, client, purchase: { checklist, notes, body: m, consumption } };
+      saveReport(r);
+      onChange(r);
+    }
+  };
+
+  const saveCons = (c: Consumption) => {
+    setConsumption(c);
+    if (report) {
+      const r = { ...report, client, purchase: { checklist, notes, body, consumption: c } };
       saveReport(r);
       onChange(r);
     }
@@ -52,7 +62,7 @@ export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey }: 
 
   const persist = (cl: Record<string, CheckValue>, n: string) => {
     if (!report) return;
-    const r = { ...report, client, purchase: { checklist: cl, notes: n, body } };
+    const r = { ...report, client, purchase: { checklist: cl, notes: n, body, consumption } };
     saveReport(r);
     onChange(r);
   };
@@ -223,29 +233,85 @@ export function PurchaseView({ report, canRun, busy, onRun, onChange, apiKey }: 
         </Card>
       )}
 
-      <Card icon="car" title="الفحص البصري (يملؤه الميكانيكي)" fr="Contrôle visuel (rempli par le mécanicien)">
-        <div className="checklist">
-          {CHECKLIST.map((c) => (
-            <div key={c.id} className="ck-row">
-              <Bi ar={c.ar} fr={c.fr} />
+      <Card icon="gauge" title="الاستهلاك: الزيت، الماء، الوقود" fr="Consommation : huile, liquide, carburant">
+        <p className="muted noprint" style={{ marginTop: 0 }}>
+          <Bi ar="اسأل صاحب السيارة واكتب جوابه. استهلاك الوقود في الخمول يقيسه الجهاز وحده." fr="Demandez au propriétaire. La consommation au ralenti est mesurée par l'interface." />
+        </p>
+        <div className="cons-grid">
+          <div className="cons-item">
+            <label className="field">
+              <Bi ar="كم لتر زيت يضيف كل 1000 كم؟" fr="Huile ajoutée (L / 1000 km)" />
+              <input type="number" step="0.05" min="0" inputMode="decimal" value={consumption.oilPer1000 ?? ""} onChange={(e) => saveCons({ ...consumption, oilPer1000: e.target.value === "" ? undefined : Number(e.target.value) })} placeholder="0.2" />
+            </label>
+            <Verdict v={p.consumption.oil} />
+          </div>
+          <div className="cons-item">
+            <div className="field">
+              <Bi ar="هل ينقص الماء (سائل التبريد)؟" fr="Perte de liquide de refroidissement ?" />
               <div className="seg">
-                {VALS.map(([v, ar, fr]) => (
-                  <button
-                    key={v}
-                    className={"seg-b " + v + (checklist[c.id] === v ? " on" : "")}
-                    onClick={() => {
-                      const cl = { ...checklist, [c.id]: checklist[c.id] === v ? ("unknown" as CheckValue) : v };
-                      setChecklist(cl);
-                      persist(cl, notes);
-                    }}
-                  >
+                {([["none", "أبدًا", "Jamais"], ["some", "أحيانًا", "Parfois"], ["often", "كثيرًا", "Souvent"]] as const).map(([v, ar, fr]) => (
+                  <button key={v} className={"seg-b " + (v === "none" ? "good" : v === "some" ? "fair" : "bad") + (consumption.coolant === v ? " on" : "")} onClick={() => saveCons({ ...consumption, coolant: consumption.coolant === v ? undefined : v })}>
                     <Bi ar={ar} fr={fr} />
                   </button>
                 ))}
               </div>
             </div>
-          ))}
+            <Verdict v={p.consumption.coolant} />
+          </div>
+          <div className="cons-item">
+            <label className="field">
+              <Bi ar="استهلاك الوقود حسب صاحبها (لتر/100 كم)" fr="Consommation déclarée (L/100 km)" />
+              <input type="number" step="0.1" min="0" inputMode="decimal" value={consumption.fuelL100 ?? ""} onChange={(e) => saveCons({ ...consumption, fuelL100: e.target.value === "" ? undefined : Number(e.target.value) })} placeholder={String(p.consumption.fuel.expected)} />
+            </label>
+            <div className="muted" style={{ fontSize: "0.82rem" }}>
+              <Bi
+                ar={`المتوقع لهذا المحرك حوالي ${p.consumption.fuel.expected} ل/100 كم. في الخمول: ${p.consumption.fuel.idleLh ?? "—"} ل/ساعة (المتوقع ${p.consumption.fuel.idleExpected})`}
+                fr={`Attendu ≈ ${p.consumption.fuel.expected} L/100 km · ralenti ${p.consumption.fuel.idleLh ?? "—"} L/h (attendu ${p.consumption.fuel.idleExpected})`}
+              />
+            </div>
+            <Verdict v={p.consumption.fuel} />
+          </div>
         </div>
+      </Card>
+
+      <Card icon="car" title="الفحص البصري (يملؤه الميكانيكي)" fr="Contrôle visuel (rempli par le mécanicien)">
+        {CHECK_SECTIONS.map((sec) => {
+          const done = sec.items.filter((i) => checklist[i.id] && checklist[i.id] !== "unknown").length;
+          const bad = sec.items.filter((i) => checklist[i.id] === "bad").length;
+          return (
+            <details key={sec.id} className="ck-sec" open={sec.id === "engine" || sec.id === "suspension"}>
+              <summary>
+                <Bi ar={sec.ar} fr={sec.fr} />
+                <span className="ck-count">
+                  {done}/{sec.items.length}
+                  {bad > 0 && <span className="tag bad">{bad} ✕</span>}
+                </span>
+              </summary>
+              <div className="checklist">
+                {sec.items.map((c) => (
+                  <div key={c.id} className={"ck-row" + (!checklist[c.id] || checklist[c.id] === "unknown" ? " empty" : "")}>
+                    <Bi ar={c.ar} fr={c.fr} />
+                    <div className="seg">
+                      {VALS.map(([v, ar, fr]) => (
+                        <button
+                          key={v}
+                          className={"seg-b " + v + (checklist[c.id] === v ? " on" : "")}
+                          onClick={() => {
+                            const cl = { ...checklist, [c.id]: checklist[c.id] === v ? ("unknown" as CheckValue) : v };
+                            setChecklist(cl);
+                            persist(cl, notes);
+                          }}
+                        >
+                          <Bi ar={ar} fr={fr} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </details>
+          );
+        })}
         <label className="field" style={{ marginTop: 12 }}>
           <Bi ar="ملاحظات الميكانيكي" fr="Remarques du mécanicien" />
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => persist(checklist, notes)} />
@@ -283,5 +349,17 @@ function Ring({ value, level }: { value: number; level: string }) {
         نصيحة الشراء · Achat
       </text>
     </svg>
+  );
+}
+
+function Verdict({ v }: { v: ConsumptionVerdict }) {
+  if (v.level === "unknown") return null;
+  return (
+    <div className={"cons-v " + v.level}>
+      <b>
+        <Bi ar={v.ar} fr={v.fr} />
+      </b>
+      {v.detail && <div className="muted">{v.detail}</div>}
+    </div>
   );
 }

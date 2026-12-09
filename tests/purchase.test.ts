@@ -52,6 +52,34 @@ describe("buy / sell report", () => {
     expect(bad.recommendation).toBeLessThanOrEqual(ok.recommendation - 25);
   }, 20000);
 
+  it("oil and coolant consumption are taken into account", async () => {
+    const r = await report("healthy");
+    const ok = analyzePurchase(r, { checklist: {}, consumption: { oilPer1000: 0.1, coolant: "none" } });
+    const bad = analyzePurchase(r, { checklist: { oil: "bad" }, consumption: { oilPer1000: 0.8, coolant: "often" } });
+    expect(ok.consumption.oil.level).toBe("ok");
+    expect(bad.consumption.oil.level).toBe("bad");
+    expect(bad.consumption.coolant.ar).toContain("جوان رأس");
+    expect(bad.engineLife.expectedKm).toBeLessThan(ok.engineLife.expectedKm * 0.6);
+    expect(bad.recommendation).toBeLessThan(ok.recommendation - 30);
+  }, 20000);
+
+  it("fuel consumption: idle measurement and owner's figure", async () => {
+    const r = await report("hdi_rail");
+    const p = analyzePurchase(r, { checklist: {}, consumption: { fuelL100: 9.5 } });
+    expect(p.consumption.fuel.idleLh).toBeGreaterThan(0.5);
+    expect(p.consumption.fuel.expected).toBeCloseTo(5.4, 1);
+    expect(p.consumption.fuel.level).toBe("bad");
+    const ok = analyzePurchase(r, { checklist: {}, consumption: { fuelL100: 5.5 } });
+    expect(ok.consumption.fuel.level).toBe("ok");
+  }, 20000);
+
+  it("suspension section has its own score", async () => {
+    const r = await report("healthy");
+    const p = analyzePurchase(r, { checklist: { shocks: "bad", ball_joints: "bad", steering: "fair" } });
+    expect(p.scores.find((s) => s.id === "suspension")!.score).toBeLessThan(70);
+    expect(p.negatives.some((n) => n.fr.includes("Amortisseurs"))).toBe(true);
+  }, 20000);
+
   it("needed repairs give a negotiation total", async () => {
     const r = await report("hdi_rail");
     const p = analyzePurchase(r, { checklist: {} });

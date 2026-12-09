@@ -45,7 +45,8 @@ export type LiveKey =
   | "egrError"
   | "dpfDelta"
   | "distMil"
-  | "distSinceClear";
+  | "distSinceClear"
+  | "fuelRate";
 
 const pct = (b: number[]) => (b[0] * 100) / 255;
 const trim = (b: number[]) => ((b[0] - 128) * 100) / 128;
@@ -87,6 +88,7 @@ export const PIDS: PidDef[] = [
   { pid: 0x7a, key: "dpfDelta", name: "فرق ضغط فلتر DPF", unit: "kPa", bytes: 7, decode: (b) => signed16(b[1], b[2]) * 0.01, min: 0, max: 30, diesel: true },
   { pid: 0x21, key: "distMil", name: "المسافة مع لمبة المحرك مضاءة", unit: "km", bytes: 2, decode: (b) => b[0] * 256 + b[1] },
   { pid: 0x31, key: "distSinceClear", name: "المسافة منذ مسح الأكواد", unit: "km", bytes: 2, decode: (b) => b[0] * 256 + b[1] },
+  { pid: 0x5e, key: "fuelRate", name: "استهلاك الوقود اللحظي", unit: "L/h", bytes: 2, decode: (b) => (b[0] * 256 + b[1]) / 20, min: 0, max: 30 },
   { pid: 0xa6, key: "odometer", name: "عداد المسافة (OBD)", unit: "km", bytes: 4, decode: (b) => (((b[0] << 24) >>> 0) + (b[1] << 16) + (b[2] << 8) + b[3]) / 10 },
 ];
 

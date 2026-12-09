@@ -53,6 +53,12 @@ export default function App() {
   const cancel = useRef(false);
 
   useEffect(() => setPref("disp", displacement), [displacement]);
+  // print every collapsed section
+  useEffect(() => {
+    const open = () => document.querySelectorAll("details").forEach((d) => (d.open = true));
+    window.addEventListener("beforeprint", open);
+    return () => window.removeEventListener("beforeprint", open);
+  }, []);
   useEffect(() => setPref("fuel", fuel), [fuel]);
   useEffect(() => setPref("label", label), [label]);
   useEffect(() => setPref("apiKey", apiKey), [apiKey]);
